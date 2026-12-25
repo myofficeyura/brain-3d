@@ -17,7 +17,7 @@ const surface=(()=>{
   const signature=[w,h,cx,cy,scale,yaw,pitch,!!down].join('/')
   if(signature!==key){
    key=signature
-   ratio=Math.min(down?.72:1.5,1800/w,1500/h)
+   ratio=Math.min(down?.72:rotating?1:1.5,1800/w,1500/h)
    const W=layer.width=Math.ceil(w*ratio),H=layer.height=Math.ceil(h*ratio)
    const pixels=c.createImageData(W,H),data=pixels.data
    depth=new Float32Array(W*H).fill(-10)
@@ -30,7 +30,7 @@ const surface=(()=>{
     const nx=normals[m]/126,ny=normals[m+1]/126,nz=normals[m+2]/126
     const u=nz*co-nx*si,v=ny*sp+u*cp
     const lambert=Math.max(0,-.38*(nx*co+nz*si)-.65*(ny*cp-u*sp)+.62*v)
-    light[i]=(15+92*lambert+54*(1-Math.abs(v))**3)*(.17+.83*normals[m+3]/126)
+    light[i]=(8+98*lambert+145*(1-Math.abs(v))**3)*(.17+.83*normals[m+3]/126)
    }
    // Depth-tested triangle rasterization, also available on machines without WebGL.
    for(let i=0;i<faces.length;i+=3){
@@ -47,8 +47,18 @@ const surface=(()=>{
       if(z<=depth[k])continue
       depth[k]=z
       let val=light[a]+s*(light[b]-light[a])+q*(light[d]-light[a])
-      k*=4;data[k]=val*.79;data[k+1]=val*.78;data[k+2]=val*1.16+9;data[k+3]=255
+      k*=4;data[k]=val*.77;data[k+1]=val*.76;data[k+2]=val*1.32+8;data[k+3]=255
      }
+    }
+   }
+   // Highlight depth breaks at the silhouette and along the cortical folds.
+   for(let k=W+1;k<depth.length-W-1;k++){
+    const z=depth[k]
+    if(z===-10)continue
+    const edge=z-Math.min(depth[k-1],depth[k+1],depth[k-W],depth[k+W])
+    if(edge>.045){
+     const amount=edge>5?120:Math.min(55,edge*110)
+     data[k*4]+=amount*.73;data[k*4+1]+=amount*.72;data[k*4+2]+=amount
     }
    }
    c.putImageData(pixels,0,0)

@@ -2,11 +2,19 @@
 
 Explore an Obsidian vault on a rotating human brain. Each dot represents a Markdown note. Lines show resolved links between notes. A note's path gives it a repeatable position on the anatomical surface. Positions have no neurological meaning.
 
-![Viewer using a synthetic astronomy vault](preview.png)
+[**Download Brain 3D**](https://github.com/myofficeyura/brain-3d/releases/latest/download/Brain-3D.zip) · Desktop Chrome or Edge · No installation
+
+![Brain 3D showing the built-in synthetic demo](preview.png)
+
+## Try it first
+
+Open the extracted `index.html` to explore 1,280 sample notes. Click **Cinema** or press **F** to hide names and watch the brain turn. **Space** pauses the orbit, dragging gives you control, and **Esc** exits. Choose **Pause pulses** to stop the traveling lights. Motion starts disabled if your system requests reduced motion.
+
+Curves and pulses illustrate the links. They do not track AI activity. For public recordings, use the demo before opening any vault. Cinema hides labels but your graph shape can still reveal patterns.
 
 ## Open a vault
 
-1. Download the ZIP, extract it and keep the files together.
+1. Extract the downloaded ZIP and keep the files together.
 2. Open `index.html` in desktop Chrome or Edge. Click **Open vault** and select your vault's top folder. Grant read access.
 3. Drag to rotate, Shift-drag to pan and scroll to zoom. Click a dot to see its neighbors. Press / to search note names. The Anatomy button cycles through translucent and network views.
 4. Use **Open in Obsidian** to edit a note in a vault registered with Obsidian under its folder name. Refresh checks for changes. The visible page also checks every 20 seconds.

@@ -3,15 +3,19 @@ let vaultName='',directory,handles=new Map(),records=new Map()
 async function choose(){
  if(!window.showDirectoryPicker)return say('Open this file with desktop Chrome or Edge.')
  try{
+  if(busy)return
   const dir=await showDirectoryPicker({mode:'read'})
-  directory=dir;vaultName=dir.name;records.clear();last='';closePanel()
+  directory=dir;vaultName=dir.name;records.clear();handles.clear();last='';closePanel()
+  search.value='';results.replaceChildren();panel.replaceChildren()
+  all=[];byId=Object.create(null);edges=[];group='All';$('#groups').replaceChildren();layout()
   $('#state').textContent='Reading '+vaultName
   await refresh()
  }catch(e){if(e.name!=='AbortError')say('Could not open this folder.')}
 }
 async function api(part,{id}={}){
+ if(!directory)return part==='read'?'Sample note. Open your vault to explore your own connections.':sample()
  if(part==='read')return (await handles.get(id).getFile()).text()
- if(!directory)return {notes:[],edges:[]}
+
  const notes=[],names=new Map(),next=new Map(),files=new Map()
  async function walk(dir,prefix=''){
   for await(const [name,handle] of dir.entries()){
@@ -50,3 +54,21 @@ async function api(part,{id}={}){
 }
 document.querySelector('#choose').onclick=choose
 document.querySelector('#reload').onclick=()=>directory?refresh():choose()
+
+// Generated in memory, never mixed with a selected folder.
+function sample(){
+ const topics=['Astronomy','Oceans','Botany','Design','Physics','Memory']
+ const names=['Nebulae','Lunar tides','Forest canopy','Proportion','Light','Recall','Constellations','Coral reefs','Seed banks','Perspective','Gravity','Dreams']
+ const notes=Array.from({length:1280},(_,i)=>{
+  const group=topics[i%topics.length],title=names[i]||group+' · '+String(i+1).padStart(4,'0')
+  return {id:group+'/'+title,title,group,author:'Demo',t:0}
+ })
+ const pairs=new Set(),edges=[]
+ for(let i=1;i<notes.length;i++){
+  for(let j of [i-1,Math.floor(i/3),i-6,i%17===0?i%12:-1]){
+   if(j<0||i===j||pairs.has(i+'/'+j))continue
+   pairs.add(i+'/'+j);edges.push([notes[i].id,notes[j].id])
+  }
+ }
+ return {notes,edges}
+}

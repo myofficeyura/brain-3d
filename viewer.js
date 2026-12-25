@@ -10,6 +10,76 @@ $('#surface').onclick=()=>{
  $('#surface').textContent=surface.opacity===1?'Anatomy':surface.opacity?'Translucent':'Network'
  draw()
 }
+// Motion is a visual guide along existing edges. It represents no live events.
+const smallMotion=matchMedia('(prefers-reduced-motion: reduce)').matches
+let pulses=!smallMotion,cinema=false,rotating=false,stamp=0,filmTime=null
+const halo=document.createElement('canvas')
+halo.width=halo.height=80
+{
+ const c=halo.getContext('2d'),g=c.createRadialGradient(40,40,0,40,40,40)
+ for(const [r,color] of [[0,'#ffffff'],[.09,'#eeeaff'],[.2,'#c5acff95'],[.45,'#927aff35'],[1,'#836aff00']])g.addColorStop(r,color)
+ c.fillStyle=g;c.fillRect(0,0,80,80)
+}
+function glow(x,y,r){ctx.drawImage(halo,x-r,y-r,r*2,r*2)}
+function toggleMotion(){
+ pulses=!pulses
+ $('#motion').textContent=pulses?'Pause pulses':'Play pulses'
+ draw()
+}
+function showMode(){
+ cinema=!cinema
+ document.body.classList.toggle('cinema',cinema)
+ closePanel();search.value='';results.replaceChildren();hover=null;tip.hidden=true
+ rotating=cinema&&!smallMotion
+ stamp=0;reset()
+}
+$('#show').onclick=showMode
+$('#leave').onclick=showMode
+$('#motion').onclick=toggleMotion
+$('#motion').textContent=pulses?'Pause pulses':'Play pulses'
+function clockTick(now){
+ if(filmTime!==null)return
+ if(!document.hidden&&(rotating||pulses&&links.length)&&now-stamp>31){
+  if(rotating&&!down)yaw+=Math.min(60,now-stamp)*.00018
+  stamp=now;draw()
+ }
+ requestAnimationFrame(clockTick)
+}
+requestAnimationFrame(clockTick)
+function network(focus,scale){
+ const t=filmTime??performance.now()/1000,signal=[]
+ const density=Math.max(.24,Math.min(1,Math.sqrt(2200/Math.max(1,links.length))))
+ const strength=surface.opacity===1?1:1.6
+ const unit=Math.max(.7,Math.min(2.5,scale/320))
+ ctx.lineWidth=.8*unit
+ for(let j=0;j<4;j++){
+  ctx.beginPath()
+  for(let i=0;i<links.length;i++){
+   const [a,b]=links[i]
+   const tier=focus&&(a===focus||b===focus)?3:Number(a.near)+Number(b.near)
+   if(tier!==j)continue
+   const dx=b.X-a.X,dy=b.Y-a.Y
+   const bend=.13*Math.sin(i*57.29)
+   const x=(a.X+b.X)*.5-dy*bend,y=(a.Y+b.Y)*.5+dx*bend
+   ctx.moveTo(a.X,a.Y);ctx.quadraticCurveTo(x,y,b.X,b.Y)
+   if(pulses&&(j===3||(!focus&&j>=1&&i%Math.max(1,Math.ceil(links.length/410))===0))){
+    const u=(t*(.19+.09*(i%5))+i*.61803399)%1,v=1-u
+    signal.push([v*v*a.X+2*u*v*x+u*u*b.X,v*v*a.Y+2*u*v*y+u*u*b.Y,Math.sin(u*PI)*(j===1?.6:1)])
+   }
+  }
+  ctx.strokeStyle=j===3?'#f6efff':'#c7baff'
+  ctx.globalAlpha=j===3?.94:(focus?.05:1)*density*strength*[.034,.108,.46][j]
+  ctx.stroke()
+ }
+ ctx.globalCompositeOperation='lighter'
+ for(let [x,y,a] of signal){
+  ctx.globalAlpha=a;glow(x,y,10*unit)
+ }
+ ctx.globalCompositeOperation='source-over'
+ ctx.globalAlpha=1
+}
+
+
 function layout(){
  nodes=all.filter(n=>group==='All'||(n.group===group))
  let set=new Set(nodes)
@@ -43,27 +113,18 @@ function render(){
  n.near=surface.visible(n)
  n.r=(1.25+Math.min(3.2,sqrt(n.adj.size)*.52))*f*Math.min(1.7,sqrt(zoom))
  }
- ctx.lineWidth=.85
- for(let j=0;j<3;j++){
- ctx.beginPath()
- for(let [a,b] of links){
-  if((focus&&(a===focus||b===focus)?2:a.near&&b.near?1:0)!==j)continue
-  ctx.moveTo(a.X,a.Y);ctx.lineTo(b.X,b.Y)
- }
- ctx.strokeStyle=j===2?'#e7dfff':focus?'#c5baff0a':j===1?'#c3b7ff77':surface.opacity===1?'#b8a8ff11':'#b8a8ff42'
- ctx.stroke()
- }
+ network(focus,scale)
  const sorted=[...nodes].sort((a,b)=>a.depth-b.depth)
  for(let n of sorted){
  let on=n===focus,lit=on||focus?.adj.has(n)
  ctx.globalAlpha=lit?1:focus?.14:n.near?1:surface.opacity===1?.17:.55
  if(lit||n.near&&n.r>2.5){
-  ctx.fillStyle='#d9cfff33';ctx.beginPath();ctx.arc(n.X,n.Y,n.r*2.4,0,PI*2);ctx.fill()
+  glow(n.X,n.Y,n.r*5);ctx.fillStyle='#d9cfff33';ctx.beginPath();ctx.arc(n.X,n.Y,n.r*2.4,0,PI*2);ctx.fill()
  }
  ctx.beginPath();ctx.arc(n.X,n.Y,on?n.r+3:n.r,0,PI*2);ctx.fillStyle=lit||n.near?'#fffaff':'#c2b3ff';ctx.fill()
  if(on){ctx.beginPath();ctx.arc(n.X,n.Y,n.r+8,0,PI*2);ctx.strokeStyle='#d1c8ff';ctx.stroke()}
  }
- ctx.globalAlpha=1;ctx.font='500 13px Segoe UI'
+ ctx.globalAlpha=1;if(cinema)return;ctx.font='500 13px Segoe UI'
  let used=[]
  for(let n of (focus?[focus,...focus.adj].filter(n=>nodes.includes(n)):[...nodes].sort((a,b)=>score(b)-score(a)))){
  if(used.length>=(focus?9:5))break
@@ -75,15 +136,15 @@ function render(){
 }
 function score(n){return (n.id==='Home'?1000:0)+n.adj.size}
 function hit(e){let best=6,target=null;for(let n of nodes){let d=Math.hypot(e.clientX-n.X,e.clientY-n.Y)-n.r+(n.near?0:4);if(d<best){target=n;best=d}}return target}
-canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);down=[e.clientX,e.clientY,yaw,pitch,e.shiftKey,panX,panY];hover=null;tip.hidden=true}
+canvas.onpointerdown=e=>{rotating=false;canvas.setPointerCapture(e.pointerId);down=[e.clientX,e.clientY,yaw,pitch,e.shiftKey,panX,panY];hover=null;tip.hidden=true}
 canvas.onpointermove=e=>{
  if(down?.[4]){panX=down[5]+e.clientX-down[0];panY=down[6]+e.clientY-down[1]}else if(down){yaw=down[2]+(e.clientX-down[0])*.009;pitch=down[3]+(e.clientY-down[1])*.009}
- else {hover=hit(e);tip.hidden=!hover;canvas.style.cursor=hover?'pointer':'grab';if(hover){tip.textContent=hover.title;tip.style.left=Math.min(innerWidth-290,e.clientX+16)+'px';tip.style.top=e.clientY+15+'px'}}
+ else if(!cinema){hover=hit(e);tip.hidden=!hover;canvas.style.cursor=hover?'pointer':'grab';if(hover){tip.textContent=hover.title;tip.style.left=Math.min(innerWidth-290,e.clientX+16)+'px';tip.style.top=e.clientY+15+'px'}}
  draw()
 }
 canvas.onpointerleave=()=>{hover=null;tip.hidden=true;draw()}
 canvas.onpointercancel=()=>down=null
-canvas.onpointerup=e=>{if(down&&Math.hypot(e.clientX-down[0],e.clientY-down[1])<5){let n=hit(e);if(n)select(n);else closePanel()}down=null;draw()}
+canvas.onpointerup=e=>{if(cinema&&!down)return;if(!cinema&&down&&Math.hypot(e.clientX-down[0],e.clientY-down[1])<5){let n=hit(e);if(n)select(n);else closePanel()}down=null;draw()}
 function magnify(f){zoom=Math.max(.35,Math.min(5,zoom*f));draw()}
 canvas.onwheel=e=>magnify(Math.exp(-e.deltaY*.001))
 $('#minus').onclick=()=>magnify(.8);$('#plus').onclick=()=>magnify(1.25);$('#reset').onclick=reset
@@ -94,21 +155,29 @@ async function select(n){
  search.value='';results.replaceChildren();hover=null;tip.hidden=true
  if(zoom>1.6||panX||panY)reset();if(!nodes.includes(n)){group='All';layout()}
  current=n;mode='note';begin(n.group+'  /  '+n.adj.size+' links')
- el(panel,'h2',n.title);el(panel,'small',(n.author||'Editor unknown')+' · '+new Date(n.t).toLocaleDateString())
+ el(panel,'h2',n.title);el(panel,'small',(n.author||'Editor unknown')+(n.t?' · '+new Date(n.t).toLocaleDateString():''))
  let pre=el(panel,'pre','Loading…'),row=el(panel,'div','');row.className='row'
  let a=el(row,'a','Open in Obsidian');a.href='obsidian://open?vault='+encodeURIComponent(vaultName)+'&file='+encodeURIComponent(n.id)
+ if(!directory)a.remove()
  let copy=el(row,'button','Copy note',async()=>{try{await navigator.clipboard.writeText(n.title+'\n'+pre.textContent);say('Copied to clipboard')}catch{say('Clipboard unavailable')}});copy.disabled=true
  el(panel,'h3','Linked notes');for(let j of n.adj)item(panel,j)
  try{let body=await api('read',{id:n.id});pre.textContent=body.replace(/^---\r?\n[\s\S]*?\r?\n---\s*/,'');copy.disabled=false}catch{pre.textContent='Could not load note.'}
 }
 search.oninput=()=>{results.replaceChildren();let q=search.value.trim().toLowerCase();if(q){for(let n of all.filter(n=>n.id.toLowerCase().includes(q)).sort((a,b)=>a.title.length-b.title.length).slice(0,40))item(results,n);if(!results.children.length)el(results,'small','No matching notes')}}
-document.onkeydown=e=>{if(e.key==='Escape'){search.value='';results.replaceChildren();search.blur();closePanel()}if(e.key==='/'&&document.activeElement!==search){e.preventDefault();search.focus()}if(e.key==='Enter'&&document.activeElement===search)results.querySelector('button')?.click()}
+document.onkeydown=e=>{
+ if(cinema){
+  if(e.key==='Escape'||e.key.toLowerCase()==='f')showMode()
+  if(e.key===' '){e.preventDefault();rotating=!rotating;stamp=0}
+  return
+ }
+ if(e.key.toLowerCase()==='f'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.target.closest('input,textarea,select,dialog')){showMode();return}
+ if(e.key==='Escape'){search.value='';results.replaceChildren();search.blur();closePanel()}if(e.key==='/'&&document.activeElement!==search){e.preventDefault();search.focus()}if(e.key==='Enter'&&document.activeElement===search)results.querySelector('button')?.click()}
 document.addEventListener('click',e=>{if(!search.parentNode.contains(e.target))results.replaceChildren()})
 async function refresh(){
  if(busy)return
  busy=true
  try{
- const g=await api('graph');$('#state').textContent='Local · '+vaultName
+ const g=await api('graph');$('#state').textContent=directory?'Local · '+vaultName:'Demo · Sample notes'
  let fingerprint=JSON.stringify(g.notes)
  if(fingerprint===last)return
  let id=current?.id;all=g.notes;byId=Object.fromEntries(all.map(n=>[n.id,n]))
@@ -122,5 +191,5 @@ async function refresh(){
  last=fingerprint
  }catch{$('#state').textContent='Reopen vault to reconnect'}finally{busy=false}
 }
-onresize=draw;draw()
+onresize=draw;refresh()
 setInterval(()=>{if(directory&&!document.hidden)refresh()},20000)
