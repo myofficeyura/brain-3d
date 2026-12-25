@@ -13,16 +13,38 @@ const surface=(()=>{
   if(normals[4*j+3]<88)continue
   points.push({x:p[3*j]/18000,y:p[3*j+1]/18000,z:p[3*j+2]/18000})
  }
+ // Coarse geometry for orbiting, clustered once in object space.
+ const cells=new Map(),compact=[],remap=new Uint32Array(count),tri=[]
+ for(let i=0;i<count;i++){
+  const j=i*3
+  const key=((p[j]+32768)>>10)*4096+((p[j+1]+32768)>>10)*64+((p[j+2]+32768)>>10)
+  if(!cells.has(key)){cells.set(key,i);compact.push(i)}
+  remap[i]=cells.get(key)
+ }
+ for(let i=0;i<faces.length;i+=3){
+  const a=remap[faces[i]],b=remap[faces[i+1]],d=remap[faces[i+2]]
+  if(a!==b&&b!==d&&a!==d)tri.push(a,b,d)
+ }
+ const coarse=Uint32Array.from(tri)
+ cells.clear();tri.length=0
+ let pixels,W=0,H=0
  function paint(w,h,cx,cy,scale){
-  const signature=[w,h,cx,cy,scale,yaw,pitch,!!down].join('/')
+  const draft=filmTime===null&&(!!down||rotating)&&level!=='High'
+  const mesh=draft?coarse:faces
+  const signature=[w,h,cx,cy,scale,yaw,pitch,draft,level,economy()].join('/')
   if(signature!==key){
    key=signature
-   ratio=Math.min(down?.72:rotating?1:1.5,1800/w,1500/h)
-   const W=layer.width=Math.ceil(w*ratio),H=layer.height=Math.ceil(h*ratio)
-   const pixels=c.createImageData(W,H),data=pixels.data
-   depth=new Float32Array(W*H).fill(-10)
+   const cap=draft?(economy()?680:980):economy()?1260:2200
+   ratio=Math.min(draft?.87:economy()?1:1.6,cap/w,cap/h)
+   if(W!==Math.ceil(w*ratio)||H!==Math.ceil(h*ratio)){
+    W=layer.width=Math.ceil(w*ratio);H=layer.height=Math.ceil(h*ratio)
+    pixels=c.createImageData(W,H);depth=new Float32Array(W*H)
+   }
+   const data=pixels.data
+   data.fill(0);depth.fill(-10)
    const co=cos(yaw),si=sin(yaw),cp=cos(pitch),sp=sin(pitch)
-   for(let i=0;i<count;i++){
+   for(let index=0;index<(draft?compact.length:count);index++){
+    const i=draft?compact[index]:index
     const j=i*3,m=i*4,x=p[j]/18000,y=p[j+1]/18000,z=p[j+2]/18000
     const a=z*co-x*si,b=Z[i]=y*sp+a*cp,f=scale*5/(5-b)
     X[i]=(cx+(x*co+z*si)*f)*ratio
@@ -30,11 +52,11 @@ const surface=(()=>{
     const nx=normals[m]/126,ny=normals[m+1]/126,nz=normals[m+2]/126
     const u=nz*co-nx*si,v=ny*sp+u*cp
     const lambert=Math.max(0,-.38*(nx*co+nz*si)-.65*(ny*cp-u*sp)+.62*v)
-    light[i]=(8+98*lambert+145*(1-Math.abs(v))**3)*(.17+.83*normals[m+3]/126)
+    light[i]=(6+111*lambert+176*(1-Math.abs(v))**3)*(.17+.83*normals[m+3]/126)
    }
    // Depth-tested triangle rasterization, also available on machines without WebGL.
-   for(let i=0;i<faces.length;i+=3){
-    const a=faces[i],b=faces[i+1],d=faces[i+2],x=X[a],y=Y[a]
+   for(let i=0;i<mesh.length;i+=3){
+    const a=mesh[i],b=mesh[i+1],d=mesh[i+2],x=X[a],y=Y[a]
     const ux=X[b]-x,uy=Y[b]-y,vx=X[d]-x,vy=Y[d]-y,det=ux*vy-uy*vx
     if(Math.abs(det)<.0001)continue
     const l=Math.max(0,Math.ceil(Math.min(x,X[b],X[d]))),r=Math.min(W-1,Math.max(x,X[b],X[d]))
@@ -47,7 +69,7 @@ const surface=(()=>{
       if(z<=depth[k])continue
       depth[k]=z
       let val=light[a]+s*(light[b]-light[a])+q*(light[d]-light[a])
-      k*=4;data[k]=val*.77;data[k+1]=val*.76;data[k+2]=val*1.32+8;data[k+3]=255
+      k*=4;data[k]=val*.73;data[k+1]=val*.75;data[k+2]=val*1.39+10;data[k+3]=255
      }
     }
    }
@@ -64,7 +86,11 @@ const surface=(()=>{
    c.putImageData(pixels,0,0)
   }
   ctx.globalAlpha=surface.opacity
-  ctx.drawImage(layer,0,0,w,h)
+  if(surface.opacity>0){
+   if(!draft&&!economy()){
+    ctx.save();ctx.shadowColor='#8673ff75';ctx.shadowBlur=28;ctx.drawImage(layer,0,0,w,h);ctx.restore()
+   }else ctx.drawImage(layer,0,0,w,h)
+  }
   ctx.globalAlpha=1
  }
  function visible(n){

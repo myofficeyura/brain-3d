@@ -12,6 +12,12 @@ Open the extracted `index.html` to explore 1,280 sample notes. Click **Cinema** 
 
 Curves and pulses illustrate the links. They do not track AI activity. For public recordings, use the demo before opening any vault. Cinema hides labels but your graph shape can still reveal patterns.
 
+## See how notes connect
+
+Select a dot to light up its neighborhood. Press **Ripple** to send a wave through successive links, starting at the selected note or the most connected note in the current view. Dragging follows your pointer in both directions. Vertical rotation stops near the poles to keep the brain upright.
+
+The quality button cycles between **Auto**, **Eco** and **High**. Auto adjusts to your device. Eco simplifies geometry during movement, limits pixel density and reduces animated particles. High preserves the detailed mesh during rotation. Dense overviews sample links above 4,500 in Eco or while dragging, and above 16,000 otherwise. Counts still include every resolved link. Select a note to see all its direct connections within the current view.
+
 ## Open a vault
 
 1. Extract the downloaded ZIP and keep the files together.
