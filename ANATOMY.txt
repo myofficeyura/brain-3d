@@ -1,6 +1,6 @@
 Modified anatomy from https://github.com/takuhironishimura/Brain_Model (brain.glb).
 Derived from FreeSurfer's fsaverage subject (aseg segmentation and pial surfaces). Fischl et al., Neuron 2002; Fischl et al., Human Brain Mapping 1999.
-Selected cortex, cerebellum and brainstem, changed axes and scale, computed local exposure and quantized the mesh. Research visualization only. No clinical use.
+Selected cortex, cerebellum, brainstem and deep nuclei, changed axes and scale, computed local exposure, approximated lobe labels and quantized the mesh. Research visualization only. No clinical use.
 https://surfer.nmr.mgh.harvard.edu/fswiki/FreeSurferSoftwareLicense
 
 All or portions of this licensed product (such portions are the "Software") have been obtained under license from The General Hospital

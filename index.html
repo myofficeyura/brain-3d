@@ -8,7 +8,7 @@ input{width:min(30vw,320px)}.push{margin-left:auto}#stats{color:#aaaab6}aside,di
 nav{max-width:calc(100vw - 50px);overflow-x:auto;scrollbar-width:thin}nav button{white-space:nowrap}html,body{height:100%;background-color:black}body{background:radial-gradient(ellipse at 50% 48%,#101017,black 72%)}#surface{min-width:110px}footer{white-space:nowrap}@media(max-width:1040px){footer .hint{display:none}}@media(max-width:570px){footer #state{display:none}#surface{min-width:0}#stats{display:none}header input{width:23vw}}
 #leave{display:none;position:fixed;right:22px;bottom:22px;opacity:.35}
 #leave:hover{opacity:1}
-.cinema :is(header,footer,nav,aside,#notice,#tip){display:none!important}
+.cinema :is(header,footer,nav,aside,#regions,#notice,#tip){display:none!important}
 .cinema #leave{display:block}
 footer .hint{display:none}
 header strong{letter-spacing:-.04em}
@@ -18,11 +18,20 @@ body{background:radial-gradient(ellipse at 50% 47%,#151426 0%,#08080f 43%,#02020
 @media(max-width:810px){footer #state,footer #dot{display:none}footer .row{margin:auto;max-width:100%;overflow-x:auto}footer button{padding:8px}#surface{min-width:0}}
 #quality{min-width:66px;color:#c8bdff}#quality::before{content:'◈ ';font-size:11px}
 @media(max-width:980px){footer #dot,footer #state{display:none}footer .row{max-width:100%;margin:auto;overflow-x:auto}}
+#regions{position:fixed;left:26px;top:136px;bottom:74px;width:226px;overflow-y:auto;scrollbar-width:thin}
+#regions button{display:flex;flex-wrap:wrap;width:100%;padding:7px 11px;border-color:transparent;background:transparent;text-align:left;font-size:13px}
+#regions button:hover,#regions button:focus-visible{background:#1b1a26}#regions button.active{color:#fff;background:#262338;border-color:#68617c}
+#regions span{margin-left:auto;color:#c3b9ff;font-variant-numeric:tabular-nums}#regions small{flex-basis:100%;margin-top:2px}
+@media(max-width:1040px){#regions{display:none}}
+#time{position:fixed;left:50%;bottom:72px;transform:translateX(-50%);display:flex;gap:12px;align-items:center;background:#131315e0;border:1px solid #303035;border-radius:14px;padding:5px 16px 5px 5px;white-space:nowrap;font-variant-numeric:tabular-nums}
+#time[hidden]{display:none}#time input{padding:0;border:0;width:min(34vw,420px);accent-color:#cec7ff}#time button{padding:7px 13px;min-width:66px}
+#day{min-width:176px}.cinema #time{background:none;border:0;bottom:34px}.cinema #time :is(button,input){display:none}.cinema #day{font-size:24px;text-align:center}
+#panel p{white-space:pre-wrap;line-height:1.6}#panel .item small{line-height:1.45}#panel select{padding:6px 10px;margin:10px 0}
 </style>
 <canvas></canvas><button id="leave" title="Exit cinema · Esc">Exit cinema</button>
 <header><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M14 6Q9 0 6 9Q-2 15 5 22Q6 31 14 27ZM18 6Q23 0 26 9Q34 15 27 22Q26 31 18 27ZM5 10Q11 10 10 16M5 22Q7 18 14 20M27 10Q21 10 22 16M27 22Q25 18 18 20"/></svg><strong>Brain 3D</strong><span id="stats"></span>
-<div class="push" style="position:relative"><input type="search" placeholder="Search notes    /" aria-label="Search notes" id="search"><div id="results"></div></div><button id="reload">Refresh</button><button class="primary" id="choose">Open vault</button></header>
-<nav id="groups"></nav>
-<footer><span id="dot">●</span><span id="state">Open your Obsidian vault folder</span><span class="push hint">Drag to orbit　 Shift + drag to pan　 Scroll to zoom　 Click a note to explore</span><div class="push row"><button id="quality" title="Rendering quality · Auto, Eco, High">Auto</button><button id="wave" title="Follow connections from the selected note or biggest hub">Ripple</button><button id="motion">Pause pulses</button><button id="show" title="Hide note names and orbit · F">Cinema</button><button id="surface">Anatomy</button><button id="minus" aria-label="Zoom out">−</button><button id="plus" aria-label="Zoom in">＋</button><button id="reset">Reset view</button></div></footer>
-<aside id="panel" hidden></aside><div id="tip" hidden></div><div id="notice"></div>
-<script src="anatomy.js"></script><script src="surface.js"></script><script src="vault.js"></script><script src="viewer.js"></script></html>
+<div class="push" style="position:relative"><input type="search" placeholder="Search or ask    /" aria-label="Search notes or ask a question" id="search"><div id="results"></div></div><button id="changes" title="Notes edited in the last day or week, by editor">What changed</button><button id="reload">Refresh</button><button class="primary" id="choose">Open vault</button></header>
+<nav id="groups"></nav><div id="regions" aria-label="Brain regions"></div>
+<footer><span id="dot">●</span><span id="state">Open your Obsidian vault folder</span><span class="push hint">Drag to orbit　 Shift + drag to pan　 Scroll to zoom　 Click a note to explore</span><div class="push row"><button id="quality" title="Rendering quality · Auto, Eco, High">Auto</button><button id="wave" title="Follow connections from the selected note or biggest hub">Ripple</button><button id="motion">Pause pulses</button><button id="timeline" title="Watch the vault grow, note by note">Timeline</button><button id="show" title="Hide note names and orbit · F">Cinema</button><button id="surface" title="Glass, solid anatomy or links only">Glass</button><button id="minus" aria-label="Zoom out">−</button><button id="plus" aria-label="Zoom in">＋</button><button id="reset">Reset view</button></div></footer>
+<div id="time" hidden><button id="play">Pause</button><input id="step" type="range" min="0" aria-label="Position in time"><span id="day"></span></div><aside id="panel" hidden></aside><div id="tip" hidden></div><div id="notice"></div>
+<script src="anatomy.js"></script><script src="surface.js"></script><script src="regions.js"></script><script src="vault.js"></script><script src="viewer.js"></script></html>

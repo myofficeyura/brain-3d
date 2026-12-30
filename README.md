@@ -1,6 +1,6 @@
 # Brain 3D
 
-Explore an Obsidian vault on a rotating human brain. Each dot represents a Markdown note. Lines show resolved links between notes. A note's path gives it a repeatable position on the anatomical surface. Positions have no neurological meaning.
+Explore an Obsidian vault inside a rotating human brain. Each dot is a Markdown note, each line a link between two notes. Notes live in the brain region that suits their topic: projects in the frontal lobe, music in the temporal lobe, people in the amygdala. The regions are a memory aid. They make no claim about neuroscience.
 
 [**Download Brain 3D**](https://github.com/myofficeyura/brain-3d/releases/latest/download/Brain-3D.zip) · Desktop Chrome or Edge · No installation
 
@@ -8,35 +8,46 @@ Explore an Obsidian vault on a rotating human brain. Each dot represents a Markd
 
 ## Try it first
 
-Open the extracted `index.html` to explore 1,280 sample notes. Click **Cinema** or press **F** to hide names and watch the brain turn. **Space** pauses the orbit, dragging gives you control, and **Esc** exits. Choose **Pause pulses** to stop the traveling lights. Motion starts disabled if your system requests reduced motion.
+Open the extracted `index.html` to explore more than 1,200 sample notes. Click **Cinema** or press **F** to hide names and watch the brain turn. **Space** pauses the orbit, dragging gives you control, and **Esc** exits. Choose **Pause pulses** to stop the traveling lights. Motion starts disabled if your system requests reduced motion.
 
 Curves and pulses illustrate the links. They do not track AI activity. For public recordings, use the demo before opening any vault. Cinema hides labels but your graph shape can still reveal patterns.
 
-## See how notes connect
+## What you can do
 
-Select a dot to light up its neighborhood. Press **Ripple** to send a wave through successive links, starting at the selected note or the most connected note in the current view. Dragging follows your pointer in both directions. Vertical rotation stops near the poles to keep the brain upright.
-
-The quality button cycles between **Auto**, **Eco** and **High**. Auto adjusts to your device. Eco simplifies geometry during movement, limits pixel density and reduces animated particles. High preserves the detailed mesh during rotation. Dense overviews sample links above 4,500 in Eco or while dragging, and above 16,000 otherwise. Counts still include every resolved link. Select a note to see all its direct connections within the current view.
+- **Regions.** Point at a region in the list to light it up. Click it to fly there and see only its notes.
+- **Timeline.** Watch the vault grow note by note, or drag the slider to any day. It works in Cinema too. A note's date comes from its file name (2026-01-31), then from its `created` or `date` property, then from the file itself. A note without a date of its own takes the earliest date among the notes it links to, if that is older than its file.
+- **What changed.** See the notes edited in the last 24 hours or 7 days. They are grouped by the `updated_by` property, which helps when several people or AI agents write in one vault.
+- **Ask.** Type a question in the search box. The viewer finds the closest passages by matching words, opens the list and lights up the region. This is a text search on your computer, not an AI answer.
+- **Ripple.** Send a wave through successive links, starting at the selected note or the most connected note in view.
 
 ## Open a vault
 
 1. Extract the downloaded ZIP and keep the files together.
 2. Open `index.html` in desktop Chrome or Edge. Click **Open vault** and select your vault's top folder. Grant read access.
-3. Drag to rotate, Shift-drag to pan and scroll to zoom. Click a dot to see its neighbors. Press / to search note names. The Anatomy button cycles through translucent and network views.
+3. Drag to rotate, Shift-drag to pan and scroll to zoom. Click a dot to see its neighbors. Press / to search. The Glass button switches between solid anatomy, a links-only view and glass.
 4. Use **Open in Obsidian** to edit a note in a vault registered with Obsidian under its folder name. Refresh checks for changes. The visible page also checks every 20 seconds.
+
+## Choose the regions
+
+Folder names decide the region. Common English names such as Projects, Journal, Recipes or People are recognized. Other folders are spread over the large regions, always the same way. To move a folder, open one of its notes and pick another region in the panel. Your browser remembers the choice. To teach the viewer new words, edit the lists in `regions.js`.
+
+## Quality
+
+The quality button cycles between **Auto**, **Eco** and **High**. Auto adjusts to your device. Eco limits pixel density and reduces animated particles. Dense overviews sample links above 4,500 in Eco or while dragging, and above 16,000 otherwise. Counts still include every resolved link. Select a note to see all its direct connections within the current view. The anatomy needs WebGL 2. Without it you still see the notes and links.
 
 ## Privacy and scope
 
-The viewer runs from local files without accounts, network requests or a build step. Only select a folder you want the viewer to read. It reads Markdown recursively, skips hidden paths and keeps its index in memory. Close the tab to discard the index. Clipboard copies happen only when requested. No AI services or personal configuration are included.
+The viewer runs from local files without accounts, network requests or a build step. Only select a folder you want the viewer to read. It reads Markdown recursively, skips hidden paths and keeps the text and its index in memory. Close the tab to discard them. Only your region choices, which include folder names, stay in the browser's local storage. Clipboard copies happen only when requested. No AI services or personal configuration are included.
 
 This standalone viewer matches common wikilinks, aliases and Markdown links ending in .md. Ambiguous names, advanced Markdown and plugin-generated links can differ from Obsidian's index. The browser must support the File System Access directory picker.
 
 ## Source
 
-- `vault.js` reads the selected folder and resolves links.
-- `viewer.js` handles note placement, interaction and rendering of links.
-- `surface.js` renders the anatomy with a software depth buffer.
-- `anatomy.js` contains the modified, encoded surface and its licensing notice.
+- `vault.js` reads the selected folder, resolves links and makes the sample notes.
+- `regions.js` decides which region a note lives in.
+- `viewer.js` handles note placement, interaction, timeline, changes and questions.
+- `surface.js` renders the anatomy with WebGL 2.
+- `anatomy.js` contains the modified, encoded surface with approximate region labels and its licensing notice.
 
 ## Anatomy credits and terms
 
@@ -44,7 +55,7 @@ The viewer code is licensed under MIT. The bundled anatomy has separate terms be
 
 Modified anatomy from https://github.com/takuhironishimura/Brain_Model (brain.glb).
 Derived from FreeSurfer's fsaverage subject (aseg segmentation and pial surfaces). Fischl et al., Neuron 2002; Fischl et al., Human Brain Mapping 1999.
-Selected cortex, cerebellum and brainstem, changed axes and scale, computed local exposure and quantized the mesh. Research visualization only. No clinical use.
+Selected cortex, cerebellum, brainstem and deep nuclei, changed axes and scale, computed local exposure, approximated lobe labels and quantized the mesh. Research visualization only. No clinical use.
 https://surfer.nmr.mgh.harvard.edu/fswiki/FreeSurferSoftwareLicense
 
 All or portions of this licensed product (such portions are the "Software") have been obtained under license from The General Hospital
@@ -154,5 +165,4 @@ available to others on an open source basis.
 8. This Software License does not grant any rights in or to any
    intellectual property owned by MGH or any Contributor except
    those rights expressly granted hereunder.
-
 

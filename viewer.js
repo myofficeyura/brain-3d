@@ -4,10 +4,39 @@ const {sin,cos,sqrt,PI}=Math
 let all=[],nodes=[],links=[],edges=[],byId={},group='All',current=null,hover=null,yaw=-.09,pitch=.045,zoom=1,last='',down,frame,timer,mode='',busy=false
 function say(t){$('#notice').textContent=t;clearTimeout(timer);timer=setTimeout(()=>$('#notice').textContent='',4500)}
 function el(parent,tag,text,fn){let b=document.createElement(tag);b.textContent=text;parent.append(b);if(fn)b.onclick=fn;return b}
-let panX=0,panY=0;function reset(){panX=panY=0;yaw=-.09;pitch=.045;zoom=1;draw()}
+let panX=0,panY=0,aim=null,region=null,hint=null,spot=null,marks=null
+function reset(){aim=null;panX=panY=0;yaw=-.09;pitch=.045;zoom=1;draw()}
+// The region to light up: under the pointer in the list, else picked there, else home of the open note.
+const lit=()=>hint??region??current?.region??spot??-1
+const left=()=>cinema||innerWidth<=1040?0:250,right=()=>panel.hidden||innerWidth<750?0:365
+const size=()=>Math.min((innerWidth-left()-right())*.318,(innerHeight-165)*.357)
+function glide(k){
+ const mix=(a,b)=>a+(b-a)*k,left=Math.hypot(aim.yaw-yaw,aim.pitch-pitch,aim.zoom-zoom)
+ yaw=mix(yaw,aim.yaw);pitch=mix(pitch,aim.pitch);zoom=mix(zoom,aim.zoom);panX=mix(panX,aim.panX);panY=mix(panY,aim.panY)
+ if(k===1||left<.003)aim=null
+ draw()
+}
+// Turn a region to the viewer. The ones inside need a closer look and an angle that separates left from right.
+function fly(r,to){
+ yaw=Math.atan2(sin(yaw),cos(yaw))
+ aim={yaw:-.09,pitch:.045,zoom:1,panX:0,panY:0}
+ if(r!==null){
+  const spots=surface.pool(r,64),x=spots.reduce((s,p)=>s+p.x,0)/spots.length,y=spots.reduce((s,p)=>s+p.y,0)/spots.length
+  aim.zoom=to
+  if(to>2){
+   Object.assign(aim,{yaw:.8,pitch:.2})
+   aim.panX=-x*cos(.8)*size()*to;aim.panY=-(y*cos(.2)+x*sin(.8)*sin(.2))*size()*to
+  }else{aim.yaw-=x*.95;aim.pitch+=y*.55}
+ }
+ if(smallMotion)glide(1);else draw()
+}
+function visit(r){
+ r=region===r?null:r
+ closePanel();region=r;group='All';layout();fly(r,r>5?2.1:1.12)
+}
 $('#surface').onclick=()=>{
  surface.opacity=surface.opacity===1?.35:surface.opacity===.35?0:1
- $('#surface').textContent=surface.opacity===1?'Anatomy':surface.opacity?'Translucent':'Network'
+ $('#surface').textContent=surface.opacity===1?'Anatomy':surface.opacity?'Glass':'Network'
  draw()
 }
 // Motion is a visual guide along existing edges. It represents no live events.
@@ -30,7 +59,7 @@ function showMode(){
  cinema=!cinema
  document.body.classList.toggle('cinema',cinema)
  closePanel();search.value='';results.replaceChildren();hover=null;tip.hidden=true
- rotating=cinema&&!smallMotion
+ rotating=(cinema||playing)&&!smallMotion
  stamp=0;reset()
 }
 $('#show').onclick=showMode
@@ -93,12 +122,21 @@ function trace(now){
  const g=filmTime===null?fx:ctx
  if(g===fx)fx.clearRect(0,0,overlay.width,overlay.height)
  if(filmTime===null&&!down)sweep(now)
+ if(marks&&g===fx&&!down){
+  fx.save();fx.strokeStyle='#ede5ff'
+  for(const id of marks.keys()){
+   const n=byId[id],u=pulses?(t*.6+n?.r)%1:.4
+   if(!nodes.includes(n))continue
+   fx.globalAlpha=1-u;fx.beginPath();fx.arc(n.X,n.Y,n.r+4+13*u,0,2*PI);fx.stroke()
+  }
+  fx.restore()
+ }
  if(!pulses||down)return
  g.save()
  g.globalCompositeOperation='lighter'
  for(const [a,b,x,y,idx,intensity] of trails){
   const u=(t*(.21+.04*(idx%6))+idx*.61803399)%1
-  const r=pulseScale*(intensity===2?16:10)
+  const r=Math.min(pulseScale*(intensity===2?16:10),4+.2*Math.hypot(a.X-b.X,a.Y-b.Y))
   for(let k=0;k<(economy()?1:3);k++){
    const s=u-k*.013,v=1-s
    if(s<0)continue
@@ -110,36 +148,42 @@ function trace(now){
 }
 function clockTick(now){
  if(filmTime!==null)return
- if(!document.hidden&&!down&&(rotating||wave||pulses&&trails.length)&&now-stamp>=(economy()?48:30)){
-  if(rotating){yaw+=Math.min(90,now-stamp)*.00018;draw()}
+ if(!document.hidden&&!down&&(aim||rotating||playing||wave||pulses&&(trails.length||marks))&&now-stamp>=(economy()?48:aim||rotating||playing?0:30)){
+  const dt=Math.min(90,now-stamp)
+  if(playing)grow(dt)
+  if(aim){
+   glide(1-Math.exp(-dt*.007))
+  }else if(rotating){yaw+=dt*.00018;draw()}
   else trace(now)
   stamp=now
  }
  requestAnimationFrame(clockTick)
 }
 requestAnimationFrame(clockTick)
-function network(focus,scale){
+function network(focus,scale,project,glass){
  trails=[]
  const light=economy()||down
  const maxLinks=light?4500:16000
  const stride=focus?1:Math.max(1,Math.ceil(links.length/maxLinks))
  const density=Math.max(.3,Math.min(1,Math.sqrt(2200/Math.max(1,links.length/stride))))
  const unit=pulseScale=Math.max(.7,Math.min(2.5,scale/320))
- const bins=[new Path2D(),new Path2D(),new Path2D(),new Path2D()]
+ const bins=[...Array(7)].map(()=>new Path2D())
  const rate=Math.max(1,Math.ceil(links.length/stride/(light?125:480)))
  for(let i=0;i<links.length;i+=stride){
   const [a,b]=links[i]
-  const j=focus&&(a===focus||b===focus)?3:Number(a.near)+Number(b.near)
+  const j=focus&&(a===focus||b===focus)||!focus&&marks?.has(a.id)&&marks.has(b.id)?3:Number(a.near)+Number(b.near)
   if(focus&&j!==3&&i%Math.max(1,Math.ceil(links.length/maxLinks)))continue
   const bend=.13*Math.sin(i*57.29)
-  const x=(a.X+b.X)*.5-(b.Y-a.Y)*bend,y=(a.Y+b.Y)*.5+(b.X-a.X)*bend
-  bins[j].moveTo(a.X,a.Y);bins[j].quadraticCurveTo(x,y,b.X,b.Y)
-  if(j===3||(!focus&&j>0&&(i/stride)%rate===0))trails.push([a,b,x,y,i,j===3?2:j===1?.54:1])
+  // Links between regions run through the middle like white matter. Links inside a region stay at the surface.
+  const far=a.region!==b.region,bin=bins[j<3&&far?j+4:j]
+  const [x,y]=far?project((a.x+b.x)*.17,(a.y+b.y)*.17,(a.z+b.z)*.17):[(a.X+b.X)*.5-(b.Y-a.Y)*bend,(a.Y+b.Y)*.5+(b.X-a.X)*bend]
+  bin.moveTo(a.X,a.Y);bin.quadraticCurveTo(x,y,b.X,b.Y)
+  if(j===3||(!focus&&!marks&&j>0&&(i/stride)%rate===0))trails.push([a,b,x,y,i,j===3?2:j===1?.54:1])
  }
- for(let j=0;j<4;j++){
+ for(let j=0;j<7;j++){
   ctx.lineWidth=(j===3?1.55:.84)*unit
   ctx.strokeStyle=j===3?'#fcf4ff':'#c0b5ff'
-  ctx.globalAlpha=j===3?.98:(focus?.035:1)*density*(surface.opacity===1?1:1.45)*[.03,.108,.47][j]
+  ctx.globalAlpha=j===3?.98:(focus||marks?.035:1)*density*(glass?1.45:1)*[.04,.14,.5,0,.012,.035,.085][j]
   if(j===3&&focus){ctx.shadowColor='#ab8bff';ctx.shadowBlur=9}
   ctx.stroke(bins[j]);ctx.shadowBlur=0
  }
@@ -148,21 +192,55 @@ function network(focus,scale){
 }
 
 
+// Topic notes take evenly spread places in their region. Linked notes gather around them, so clusters grow side by side.
+function place(){
+ const groups=REGIONS.map(()=>[])
+ for(const n of all)groups[n.region=regionOf(n)].push(n)
+ groups.forEach((list,r)=>{
+  let size=16;while(size<list.length*1.05)size=Math.ceil(size*1.25)
+  const spots=surface.pool(r,size),ranks=new Map(),done=new Set();let free=spots.slice()
+  for(const n of list){
+   n.root=topicOf(n)
+   if(n.root?.region!==r)n.root=[...n.adj].filter(j=>j.region===r&&!isIndex(j)&&(j.adj.size-n.adj.size||(j.id<n.id?1:-1))>0).sort((a,b)=>b.adj.size-a.adj.size||(a.id<b.id?-1:1))[0]
+   n.rank=n.root?(ranks.get(n.root)??0)+1:0;ranks.set(n.root,n.rank)
+  }
+  const near=(list,p)=>{
+   let best=0
+   for(let i=0,d=1/0;i<list.length;i++){
+    const q=list[i],e=(q.x-p.x)**2+(q.y-p.y)**2+(q.z-p.z)**2
+    if(e<d){d=e;best=i}
+   }
+   return best
+  }
+  const seeds=spots.slice(0,Math.max(1,list.filter(n=>!n.root).length)),patches=seeds.map(()=>({x:0,y:0,z:0,k:0}))
+  for(const q of spots){const c=patches[near(seeds,q)];c.x+=q.x;c.y+=q.y;c.z+=q.z;c.k++}
+  for(const c of patches){c.x/=c.k;c.y/=c.k;c.z/=c.k}
+  function put(n){
+   if(done.has(n))return
+   done.add(n);if(n.root)put(n.root)
+   if(!free.length)free=spots.slice()
+   Object.assign(n,free.splice(near(free,n.root??patches.shift()),1)[0])
+  }
+  list.sort((a,b)=>a.rank-b.rank||b.adj.size-a.adj.size||(a.id<b.id?-1:1)).forEach(put)
+ })
+ $('#regions').replaceChildren()
+ REGIONS.forEach(([name,job],r)=>{
+  const b=el($('#regions'),'button',name,()=>visit(r));b.value=r
+  el(b,'span','');el(b,'small',job)
+  b.onpointerenter=()=>{hint=r;draw()};b.onpointerleave=()=>{hint=null;draw()}
+ })
+}
 function layout(){
  wave=null
- nodes=all.filter(n=>group==='All'||(n.group===group))
+ const shown=all.filter(n=>step===null||n.order<step)
+ nodes=shown.filter(n=>(region!==null?n.region===region:group==='All'||vault.member(n,group)))
  let set=new Set(nodes)
  links=edges.filter(([a,b])=>set.has(a)&&set.has(b))
  $('#stats').textContent=nodes.length+' notes  ·  '+links.length.toLocaleString()+' links'
- for(let b of $('#groups').children)b.classList.toggle('active',b.textContent===group)
- const used=new Set()
- for(let n of all){
-  let hash=2166136261
-  for(let ch of n.id)hash=Math.imul(hash^ch.codePointAt(0),16777619)
-  let i=(hash>>>0)%surface.points.length
-  if(used.size===surface.points.length)used.clear()
-  while(used.has(i))i=(i+1)%surface.points.length
-  used.add(i);Object.assign(n,surface.points[i])
+ for(let b of $('#groups').children)b.classList.toggle('active',region===null&&b.textContent===group)
+ for(let b of $('#regions').children){
+  b.classList.toggle('active',+b.value===region&&region!==null)
+  b.children[0].textContent=shown.filter(n=>n.region===+b.value).length
  }
  hover=null;tip.hidden=true;draw()
 }
@@ -177,7 +255,8 @@ function render(){
 }
 function paintScene(){
  frame=0
- const w=innerWidth,h=innerHeight,D=Math.min(devicePixelRatio,economy()?1:2),width=w-(panel.hidden||w<750?0:365)
+ const on=lit(),glass=!surface.solid(on),cy=innerHeight/2+(step===null?32:12)+panY
+ const w=innerWidth,h=innerHeight,D=Math.min(devicePixelRatio,economy()?1:2),width=w-right(),mid=(left()+width)/2
  if(canvas.width!==Math.round(w*D)||canvas.height!==Math.round(h*D)){canvas.width=Math.round(w*D);canvas.height=Math.round(h*D);canvas.style.width=w+'px';canvas.style.height=h+'px'}
  if(overlay.width!==canvas.width||overlay.height!==canvas.height){
   overlay.width=canvas.width;overlay.height=canvas.height
@@ -185,22 +264,25 @@ function paintScene(){
  overlay.style.width=w+'px';overlay.style.height=h+'px'
  fx.setTransform(D,0,0,D,0,0)
  ctx.setTransform(D,0,0,D,0,0);ctx.clearRect(0,0,w,h)
- let focus=hover||current,scale=Math.min(width*.318,(h-165)*.357)*zoom
- surface.paint(w,h,width/2+panX,h/2+32+panY,scale)
- for(let n of nodes){
- let x=n.x*cos(yaw)+n.z*sin(yaw),z=n.z*cos(yaw)-n.x*sin(yaw),y=n.y*cos(pitch)-z*sin(pitch)
- n.depth=n.y*sin(pitch)+z*cos(pitch)
- let f=5/(5-n.depth)
- n.X=width/2+panX+x*scale*f;n.Y=h/2+32+panY+y*scale*f
- n.near=surface.visible(n)
- n.r=(1.25+Math.min(3.2,sqrt(n.adj.size)*.52))*f*Math.min(1.7,sqrt(zoom))
+ let focus=hover||current,scale=size()*zoom
+ surface.paint(w,h,mid+panX,cy,scale,on)
+ const co=cos(yaw),si=sin(yaw),cp=cos(pitch),sp=sin(pitch)
+ function project(x,y,z){
+  const a=z*co-x*si,depth=y*sp+a*cp,f=5/(5-depth)
+  return [mid+panX+(x*co+z*si)*scale*f,cy+(y*cp-a*sp)*scale*f,depth,f]
  }
- network(focus,scale)
+ for(let n of nodes){
+ let f;[n.X,n.Y,n.depth,f]=project(n.x,n.y,n.z)
+ n.fresh=step===null?0:Math.max(0,1-(step-n.order)/(all.length*.03))
+ n.near=n.region>5?glass:surface.visible(n)
+ n.r=(1.25+Math.min(3.2,sqrt(n.adj.size)*.52))*f*Math.min(1.7,sqrt(zoom))+4*n.fresh
+ }
+ network(focus,scale,project,glass)
  const sorted=down||economy()?nodes:[...nodes].sort((a,b)=>a.depth-b.depth)
  for(let n of sorted){
- let on=n===focus,lit=on||focus?.adj.has(n)
- ctx.globalAlpha=lit?1:focus?.08:n.near?1:surface.opacity===1?.17:.55
- if(lit||n.near&&n.r>(economy()?3.4:2.35)){
+ let on=n===focus,lit=on||focus?.adj.has(n)||!focus&&marks?.has(n.id)
+ ctx.globalAlpha=lit||n.fresh?1:focus||marks?.1:n.near?1:glass?.4:.17
+ if(lit||n.fresh||n.near&&n.r>(economy()?3.4:2.35)){
   glow(n.X,n.Y,n.r*5);ctx.fillStyle='#d9cfff33';ctx.beginPath();ctx.arc(n.X,n.Y,n.r*2.4,0,PI*2);ctx.fill()
  }
  if(!lit&&nodes.length>4000&&(!n.near||down)){
@@ -210,45 +292,53 @@ function paintScene(){
  if(on){glow(n.X,n.Y,36);ctx.beginPath();ctx.arc(n.X,n.Y,n.r+8,0,PI*2);ctx.strokeStyle='#d1c8ff';ctx.stroke()}
  }
  ctx.globalAlpha=1;if(cinema||down)return;ctx.font='500 13px Segoe UI'
- let used=[]
- for(let n of (focus?[focus,...focus.adj].filter(n=>nodes.includes(n)):[...nodes].sort((a,b)=>score(b)-score(a)))){
- if(used.length>=(focus?9:5))break
- if(!focus&&(!n.near||!n.adj.size))continue
- let label=n.title.length>28?n.title.slice(0,26)+'…':n.title,x=n.X+n.r+9,y=n.Y,l=ctx.measureText(label).width
- if(x<5||x+l>width-12||y<122||y>h-70||used.some(([u,v,t])=>Math.abs(y-v)<28&&x<u+t+16&&u<x+l+16))continue
- used.push([x,y,l]);ctx.fillStyle='#09090ded';ctx.beginPath();ctx.roundRect(x-5,y-11,l+10,23,6);ctx.fill();ctx.fillStyle='#efedf8';ctx.fillText(label,x,y+5)
+ let used=[],seen=new Set()
+ for(let n of (focus?[focus,...focus.adj].filter(n=>nodes.includes(n)):marks?[...marks.keys()].map(id=>byId[id]).filter(n=>nodes.includes(n)):[...nodes].sort((a,b)=>score(b)-score(a)))){
+ if(used.length>=(marks?14:9))break
+ if(!focus&&!marks&&(!n.near||!n.adj.size||region===null&&(n.adj.size<4||seen.has(n.region))))continue
+ let label=(n.title.length>28?n.title.slice(0,26)+'…':n.title)+(!focus&&marks?.get(n.id)?' · '+marks.get(n.id):''),x=n.X+n.r+9,y=n.Y,l=ctx.measureText(label).width
+ if(x<left()+5||x+l>width-12||y<122||y>h-70||used.some(([u,v,t])=>Math.abs(y-v)<28&&x<u+t+16&&u<x+l+16))continue
+ used.push([x,y,l]);seen.add(n.region);ctx.fillStyle='#09090ded';ctx.beginPath();ctx.roundRect(x-5,y-11,l+10,23,6);ctx.fill();ctx.fillStyle='#efedf8';ctx.fillText(label,x,y+5)
  }
 }
-function score(n){return (n.id==='Home'?1000:0)+n.adj.size}
+function score(n){return (n.id==='Home'?1000:0)+n.adj.size/(isIndex(n)?9:1)}
 function hit(e){let best=6,target=null;for(let n of nodes){let d=Math.hypot(e.clientX-n.X,e.clientY-n.Y)-n.r+(n.near?0:4);if(d<best){target=n;best=d}}return target}
-canvas.onpointerdown=e=>{rotating=false;canvas.setPointerCapture(e.pointerId);down=[e.clientX,e.clientY,yaw,pitch,e.shiftKey,panX,panY];hover=null;tip.hidden=true}
+canvas.onpointerdown=e=>{rotating=false;aim=null;canvas.setPointerCapture(e.pointerId);down=[e.clientX,e.clientY,yaw,pitch,e.shiftKey,panX,panY];hover=null;tip.hidden=true}
 canvas.onpointermove=e=>{
  if(down?.[4]){panX=down[5]+e.clientX-down[0];panY=down[6]+e.clientY-down[1]}else if(down){yaw=down[2]+(e.clientX-down[0])*.0065;pitch=Math.max(-1.54,Math.min(1.54,down[3]-(e.clientY-down[1])*.0065))}
- else if(!cinema){const old=hover;hover=hit(e);tip.hidden=!hover;canvas.style.cursor=hover?'pointer':'grab';if(hover){tip.textContent=hover.title;tip.style.left=Math.min(innerWidth-290,e.clientX+16)+'px';tip.style.top=e.clientY+15+'px'}if(old===hover)return}
+ else if(!cinema){const old=hover;hover=hit(e);tip.hidden=!hover;canvas.style.cursor=hover?'pointer':'grab';if(hover){tip.textContent=hover.title+' · '+REGIONS[hover.region][0];tip.style.left=Math.min(innerWidth-290,e.clientX+16)+'px';tip.style.top=e.clientY+15+'px'}if(old===hover)return}
  draw()
 }
 canvas.onpointerleave=()=>{hover=null;tip.hidden=true;draw()}
 canvas.onpointercancel=()=>{down=null;draw()}
 canvas.onpointerup=e=>{if(cinema&&!down)return;if(!cinema&&down&&Math.hypot(e.clientX-down[0],e.clientY-down[1])<5){let n=hit(e);if(n)select(n);else closePanel()}down=null;draw()}
-function magnify(f){zoom=Math.max(.35,Math.min(5,zoom*f));draw()}
+function magnify(f){aim=null;zoom=Math.max(.35,Math.min(5,zoom*f));draw()}
 canvas.onwheel=e=>magnify(Math.exp(-e.deltaY*.001))
 $('#minus').onclick=()=>magnify(.8);$('#plus').onclick=()=>magnify(1.25);$('#reset').onclick=reset
-function closePanel(){panel.hidden=true;current=null;mode='';draw()}
+function closePanel(){panel.hidden=true;current=marks=spot=null;mode='';draw()}
 function begin(title){panel.hidden=false;panel.replaceChildren();let row=el(panel,'div','');row.className='row';el(row,'small',title);el(row,'button','Close',closePanel).className='push';draw()}
 function item(parent,n){let b=el(parent,'button',n.title,()=>select(n));b.className='item';el(b,'small',n.group==='Sessions'?n.id.split('/')[1]:n.group+' · '+n.adj.size+' links')}
 async function select(n){
+ n=byId[n.id]??n
  search.value='';results.replaceChildren();hover=null;tip.hidden=true
- if(zoom>1.6||panX||panY)reset();if(!nodes.includes(n)){group='All';layout()}
- current=n;if(!smallMotion&&pulses)ripple(n);mode='note';begin(n.group+'  /  '+n.adj.size+' links')
+ if(region===null&&(zoom>1.6||panX||panY))reset();if(!nodes.includes(n)){group='All';region=null;if(step!==null)timeline(false);layout()}
+ current=n;if(!smallMotion&&pulses)ripple(n);mode='note';begin(REGIONS[n.region][0]+'  /  '+n.group+'  /  '+n.adj.size+' links')
  el(panel,'h2',n.title);el(panel,'small',(n.author||'Editor unknown')+(n.t?' · '+new Date(n.t).toLocaleDateString():''))
  let pre=el(panel,'pre','Loading…'),row=el(panel,'div','');row.className='row'
- let a=el(row,'a','Open in Obsidian');a.href='obsidian://open?vault='+encodeURIComponent(vaultName)+'&file='+encodeURIComponent(n.id)
- if(!directory)a.remove()
+ let a=el(row,'a','Open in Obsidian');const href=vault.link(n);if(href)a.href=href;else a.remove()
  let copy=el(row,'button','Copy note',async()=>{try{await navigator.clipboard.writeText(n.title+'\n'+pre.textContent);say('Copied to clipboard')}catch{say('Clipboard unavailable')}});copy.disabled=true
- el(panel,'h3','Linked notes');for(let j of n.adj)item(panel,j)
- try{let body=await api('read',{id:n.id});pre.textContent=body.replace(/^---\r?\n[\s\S]*?\r?\n---\s*/,'');copy.disabled=false}catch{pre.textContent='Could not load note.'}
+ vault.settings?.(n);el(panel,'h3','Linked notes');for(let j of n.adj)item(panel,j)
+ try{let body=await vault.read(n.id);pre.textContent=body.replace(/^---\r?\n[\s\S]*?\r?\n---\s*/,'');copy.disabled=false}catch{pre.textContent='Could not load note.'}
 }
-search.oninput=()=>{results.replaceChildren();let q=search.value.trim().toLowerCase();if(q){for(let n of all.filter(n=>n.id.toLowerCase().includes(q)).sort((a,b)=>a.title.length-b.title.length).slice(0,40))item(results,n);if(!results.children.length)el(results,'small','No matching notes')}}
+search.oninput=()=>{
+ results.replaceChildren()
+ const text=search.value.trim(),q=text.toLowerCase()
+ if(!q)return
+ const question=()=>{const b=el(results,'button','Ask the brain',()=>ask(text));b.className='item';el(b,'small',text)}
+ if(/[\s?]/.test(text))question()
+ for(const n of all.filter(n=>n.id.toLowerCase().includes(q)).sort((a,b)=>a.title.length-b.title.length).slice(0,40))item(results,n)
+ if(!/[\s?]/.test(text))question()
+}
 document.onkeydown=e=>{
  if(cinema){
   if(e.key==='Escape'||e.key.toLowerCase()==='f')showMode()
@@ -256,25 +346,129 @@ document.onkeydown=e=>{
   return
  }
  if(e.key.toLowerCase()==='f'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.target.closest('input,textarea,select,dialog')){showMode();return}
- if(e.key==='Escape'){search.value='';results.replaceChildren();search.blur();closePanel()}if(e.key==='/'&&document.activeElement!==search){e.preventDefault();search.focus()}if(e.key==='Enter'&&document.activeElement===search)results.querySelector('button')?.click()}
+ if($('dialog[open]'))return;if(e.key==='Escape'){search.value='';results.replaceChildren();search.blur();if(region!==null)visit(region);else closePanel()}if(e.key==='/'&&document.activeElement!==search){e.preventDefault();search.focus()}if(e.key==='Enter'&&document.activeElement===search)results.querySelector('button')?.click()}
 document.addEventListener('click',e=>{if(!search.parentNode.contains(e.target))results.replaceChildren()})
+
+// Timeline: notes appear one by one in the order they were made, so quiet months don't stall it.
+let step=null,playing=false
+function sortByDate(){
+ // A note without a date of its own is as old as the first dated note it links to.
+ for(const n of all)n.born=Math.min(n.made,...(n.day?[n]:[...n.adj]).map(j=>Date.parse(j.day)||1/0))
+ for(const [i,n] of [...all].sort((a,b)=>a.born-b.born||(a.id<b.id?-1:1)).entries())n.order=i
+ $('#step').max=all.length
+}
+function showDay(){
+ const n=all.find(n=>n.order===Math.max(0,Math.ceil(step)-1))
+ $('#step').value=step
+ $('#day').textContent=n?new Date(n.born).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})+' · '+Math.ceil(step)+' notes':''
+}
+function play(on){
+ playing=on;stamp=performance.now();rotating=(on||cinema)&&!smallMotion
+ if(on&&step>=all.length)step=0
+ $('#play').textContent=on?'Pause':'Play'
+}
+function grow(dt){
+ step=Math.min(all.length,step+dt*all.length/24000)
+ if(step===all.length)play(false)
+ layout();showDay()
+}
+function timeline(open){
+ closePanel();step=open?0:null;play(open);$('#time').hidden=!open;$('#timeline').classList.toggle('active',open)
+ region=null;group='All';layout();if(open)showDay()
+}
+$('#timeline').onclick=()=>timeline(step===null)
+$('#play').onclick=()=>play(!playing)
+$('#step').oninput=e=>{play(false);step=+e.target.value;layout();showDay()}
+
+// What changed: recent notes light up with the name of their last editor.
+let days=1
+function changes(){
+ if(step!==null)timeline(false)
+ const list=all.filter(n=>n.t>=Date.now()-days*864e5).sort((a,b)=>b.t-a.t),shown=list.slice(0,60)
+ closePanel();region=null;group='All';mode='changes';marks=new Map(shown.map(n=>[n.id,n.author]));layout()
+ begin('What changed');const row=el(panel,'div','');row.className='row';row.style.marginTop='14px'
+ for(const [name,d] of [['24 hours',1],['7 days',7]])el(row,'button',name,()=>{days=d;changes()}).classList.toggle('active',d===days)
+ if(!list.length)el(panel,'p','Nothing changed in this time.')
+ for(const [who,own] of Map.groupBy(shown,n=>n.author||'Unknown editor')){
+  el(panel,'h3',who+' · '+own.length)
+  for(const n of own){
+   const b=el(panel,'button',n.title,()=>select(n));b.className='item'
+   el(b,'small',new Date(n.t).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' · '+REGIONS[n.region][0])
+  }
+ }
+ if(list.length>shown.length)el(panel,'small','And '+(list.length-shown.length)+' older ones.')
+}
+$('#changes').onclick=changes
+
+// Ask: rank notes by the beginnings of words, without accents. This suits languages that add endings, such as Azerbaijani.
+const plain=s=>s.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/ı/g,'i').replace(/ə/g,'e').replace(/[^\p{L}\p{N}]+/gu,' ')
+const COMMON=new Set('the and for with what who when where why how which was were are did does have has that this from about bir hansi nece necedir nedir kim kimdir niye harada haqqinda var olan ile ucun menim mene meni men'.split(' '))
+let texts=null,turn=0
+async function find(q){
+ texts??=Object.entries(await vault.texts()).filter(([id])=>byId[id]).map(([id,raw])=>({id,raw,title:' '+plain(byId[id].title),body:' '+plain(raw)}))
+ const words=plain(q).split(' ').filter(w=>w.length>2&&!COMMON.has(w)),starts=new Map()
+ for(const w of words)for(const [part,weight] of [[w,2],[w.slice(0,6),1],[w.slice(0,4),.3]])starts.set(' '+part,Math.max(weight,starts.get(' '+part)??0))
+ const average=texts.reduce((s,t)=>s+t.body.length,0)/texts.length,score=new Map()
+ for(const [part,weight] of starts){
+  const counts=texts.map(t=>t.body.split(part).length-1),rare=Math.log(1+texts.length/(1+counts.filter(Boolean).length))
+  texts.forEach((t,i)=>{
+   const c=counts[i],named=t.title.includes(part)?1.5:0
+   if(c||named)score.set(t,(score.get(t)??0)+weight*rare*(c*2.2/(c+.3+.9*t.body.length/average)+named))
+  })
+ }
+ const best=[...score].sort((a,b)=>b[1]-a[1]).slice(0,8).map(([t])=>t)
+ return best.map(t=>{
+  const hits=l=>{const p=' '+plain(l);return [...starts].reduce((s,[part,w])=>s+(p.includes(part)?w:0),0)}
+  const line=t.raw.replace(/^---\r?\n[\s\S]*?\r?\n---\s*/,'').split('\n').filter(l=>l.trim()&&l[0]!=='#').reduce((a,b)=>hits(b)>hits(a)?b:a,'')
+  return {id:t.id,line:line.replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g,'$1').replace(/[*`>#]/g,'').trim().slice(0,190)}
+ })
+}
+async function ask(q){
+ const me=++turn,mine=()=>me===turn&&mode==='ask'
+ if(step!==null)timeline(false)
+ search.value='';results.replaceChildren();closePanel();region=null;group='All';mode='ask';layout()
+ begin('Ask the brain');el(panel,'h2',q)
+ const said=el(panel,'p','Looking…'),found=el(panel,'div','')
+ function cite(list){
+  marks=new Map(list.map(h=>[h.id,'']));spot=byId[list[0]?.id]?.region??null
+  found.replaceChildren();if(list.length)el(found,'h3','From these notes')
+  for(const h of list){const n=byId[h.id],b=el(found,'button',n.title,()=>select(n));b.className='item';el(b,'small',h.line||REGIONS[n.region][0])}
+  fly(spot,1.05)
+ }
+ try{
+  const hits=await find(q)
+  if(!mine())return
+  cite(hits);said.textContent=hits.length?'The closest passages in your notes:':'No note matches this question.'
+  if(!vault.answer)return
+  said.textContent='Reading your notes…'
+  try{
+   const r=await vault.answer(q,hits.map(h=>h.id))
+   if(!mine())return
+   said.textContent=r.answer
+   if(r.notes.length)cite(r.notes.filter(id=>byId[id]).map(id=>hits.find(h=>h.id===id)??{id}))
+  }catch{if(mine())said.textContent='No answer this time. These notes are the closest:'}
+ }catch{if(mine())said.textContent='Could not read the notes.'}
+}
+
+const views={changes}
 async function refresh(){
  if(busy)return
  busy=true
  try{
- const g=await api('graph');$('#state').textContent=directory?'Local · '+vaultName:'Demo · Sample notes'
- let fingerprint=JSON.stringify(g.notes)
- if(fingerprint===last)return
- let id=current?.id;all=g.notes;byId=Object.fromEntries(all.map(n=>[n.id,n]))
- for(let n of all)n.adj=new Set()
- edges=g.edges.map(([a,b])=>{let x=byId[a],y=byId[b];x.adj.add(y);y.adj.add(x);return [x,y]})
- $('#groups').replaceChildren()
- const groups=[...new Set(all.map(n=>n.group))]
- if(!groups.includes(group))group='All'
- for(let g of ['All',...groups])el($('#groups'),'button',g,()=>{group=g;closePanel();reset();layout()})
- layout();if(id){if(byId[id])select(byId[id]);else closePanel()}
- last=fingerprint
- }catch{$('#state').textContent='Reopen vault to reconnect'}finally{busy=false}
+  const g=await vault.graph();$('#state').textContent=vault.state()
+  const fingerprint=JSON.stringify(g.notes)
+  if(fingerprint===last)return
+  const id=current?.id;all=g.notes;byId=Object.fromEntries(all.map(n=>[n.id,n]));texts=null
+  for(const n of all)n.adj=new Set()
+  edges=g.edges.map(([a,b])=>{const x=byId[a],y=byId[b];x.adj.add(y);y.adj.add(x);return [x,y]})
+  sortByDate()
+  const names=vault.groups(all)
+  if(!names.includes(group))group='All'
+  $('#groups').replaceChildren()
+  for(const g of ['All',...names])el($('#groups'),'button',g,()=>{group=g;region=null;closePanel();reset();layout()})
+  place();layout();last=fingerprint
+  if(id){if(byId[id])select(byId[id]);else closePanel()}else views[mode]?.()
+ }catch{$('#state').textContent=vault.lost}finally{busy=false}
 }
 onresize=draw;refresh()
-setInterval(()=>{if(directory&&!document.hidden)refresh()},20000)
+setInterval(()=>{if(vault.live()&&!document.hidden&&!playing&&!$('dialog[open]'))refresh()},vault.every)
