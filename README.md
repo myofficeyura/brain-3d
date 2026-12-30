@@ -32,15 +32,21 @@ The small traveling lights only illustrate the links. Real agent activity always
 
 ## Watch your agents
 
-This works in desktop Chrome and Edge.
+Browsers do not let a page open `.claude`, `.codex` or `.gemini` in your home folder. So a small helper on your computer reads the logs and shows the page. With Node.js 20.11 or newer and Git installed, open a terminal and type:
 
-1. Open your vault, then click **Agents**.
-2. Click the agent you use and choose its folder in your home folder: `.claude` for Claude Code, `.codex` for Codex, `.gemini` for Antigravity. On a Mac, press Cmd + Shift + . in the folder window to see it.
-3. Work with your agent as usual, in its own app. New steps appear about two seconds after the agent writes them to its log.
+```
+npx github:myofficeyura/brain-3d
+```
 
-There is nothing to install, and your agent's settings stay as they are. The page reads the logs that the agents already write. These logs hold your chats, so read [Privacy and scope](#privacy-and-scope) first. Your browser asks again after you close the tab.
+If PowerShell blocks it, type `npx.cmd` instead of `npx`. Without Git, open a terminal in the extracted folder and type `node live.mjs`.
 
-The agents can change their log format at any time. If an agent stops appearing after an update, please open an issue. A command counts for the files named in it, so a file behind a shell variable can be missed. Agents that run in the cloud write no log on your computer.
+1. Brain 3D opens in your browser. Click **Open vault** and choose your vault.
+2. Click **Agents**.
+3. Work with Claude Code, Codex or Antigravity as usual, in its own app. New steps appear about two seconds after the agent writes them to its log.
+
+Your agent's settings stay as they are. The helper reads the logs that the agents already write. These logs hold your chats, so read [Privacy and scope](#privacy-and-scope) first. Press Ctrl + C in the terminal to stop it.
+
+The agents can change their log format at any time. If an agent stops appearing after an update, please open an issue. A command counts for the files named in it, so a file behind a shell variable can be missed. Agents that run in the cloud write no log on your computer. Tested on Windows with Chrome.
 
 ## Choose the regions
 
@@ -52,7 +58,7 @@ The viewer is made to run on weak laptops too. The quality button cycles between
 
 ## Privacy and scope
 
-The viewer runs from local files without accounts, network requests or a build step. Only select a folder you want the viewer to read. It reads Markdown recursively, skips hidden paths and keeps the text and its index in memory. If you connect an agent, it also reads the new lines of that agent's logs from the last hour, keeps only the steps and file names, and shows them on the page. Close the tab to discard everything. Only your region choices, which include folder names, stay in the browser's local storage. Clipboard copies happen only when requested. No AI services or personal configuration are included.
+The viewer runs from local files without accounts, internet requests or a build step. Only select a folder you want the viewer to read. It reads Markdown recursively, skips hidden paths and keeps the text and its index in memory. If you start the helper, `live.mjs`, it also reads the new lines of your agents' logs from the last hour. It answers only this page on your own computer, sends it only the lines with steps, and never changes a file. The page keeps the steps and file names. Close the tab to discard everything. Only your region choices, which include folder names, stay in the browser's local storage. Clipboard copies happen only when requested. No AI services or personal configuration are included.
 
 This standalone viewer matches common wikilinks, aliases and Markdown links ending in .md. Ambiguous names, advanced Markdown and plugin-generated links can differ from Obsidian's index.
 
@@ -60,6 +66,7 @@ This standalone viewer matches common wikilinks, aliases and Markdown links endi
 
 - `vault.js` reads the selected folder, resolves links and makes the sample notes.
 - `agents.js` turns agent logs into steps and draws the agents.
+- `live.mjs` is the optional helper that reads the agent logs for the page.
 - `regions.js` decides which region a note lives in.
 - `viewer.js` handles note placement, interaction, timeline, changes and questions.
 - `surface.js` renders the anatomy with WebGL 2, or as dots without it.

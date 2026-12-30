@@ -1,0 +1,11 @@
+{
+  "name": "brain-3d",
+  "version": "1.4.1",
+  "description": "See your Obsidian vault as a 3D human brain and watch your AI agents walk through it",
+  "private": true,
+  "license": "SEE LICENSE IN LICENSE",
+  "repository": "github:myofficeyura/brain-3d",
+  "bin": "live.mjs",
+  "files": ["*.js", "index.html", "ANATOMY.txt"],
+  "engines": {"node": ">=20.11"}
+}

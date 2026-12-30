@@ -167,7 +167,7 @@ function showCrew(){
  $('#agents').textContent='Agents'+(busy?' · '+busy:'');$('#agents').classList.toggle('active',!!busy)
  if(mode!=='agents')return
  marks=new Map(list.flatMap(w=>w.steps.slice(-9)).filter(s=>byId[s.id]).map(s=>[s.id,'']))
- const box=$('#crew'),sign=JSON.stringify([all.length,list.map(w=>[w.project,working(w),Math.round((Date.now()-w.last)/6e4),w.steps.slice(-7)])])
+ const box=$('#crew'),sign=JSON.stringify([all.length,vault.waiting(),list.map(w=>[w.project,working(w),Math.round((Date.now()-w.last)/6e4),w.steps.slice(-7)])])
  if(box.dataset.sign===sign)return
  box.dataset.sign=sign;box.replaceChildren()
  if(!list.length)el(box,'p',vault.waiting())

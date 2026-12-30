@@ -9,7 +9,7 @@ const vault={
  groups:all=>[...new Set(all.map(n=>n.group))],
  member:(n,g)=>n.group===g,
  name:()=>vaultName||'Sample',
- waiting:()=>sources.size?'Connected. Nothing has happened in the last hour. Ask your agent to do something and watch it here.':'See which notes and files your agents open, while they work.',
+ waiting:()=>!helper?'See which notes and files your agents open, while they work.':stopped?'The helper has stopped. Start it again in the terminal.':'No agent has worked in the last hour. Start Claude Code, Codex or Antigravity and watch it here.',
  logs:readLogs,connect:connectAgents,
  link:n=>directory?'obsidian://open?vault='+encodeURIComponent(vaultName)+'&file='+encodeURIComponent(n.id):null,
  // Let people move a folder to another region. The choice stays in this browser.
@@ -97,69 +97,26 @@ async function scan(){
  records=next;handles=files
  return {notes,edges}
 }
-// Agents keep their logs in a folder of your home folder. After you choose it, the page reads the new lines and nothing else.
-const AGENTS={
- 'Claude Code':{folder:'.claude',async *logs(root){yield* jsonl(await inside(root,'projects'),4)}},
- 'Codex':{folder:'.codex',async *logs(root){yield* jsonl(await inside(root,'sessions'),4)}},
- 'Antigravity':{folder:'.gemini',async *logs(root){
-  for(const name of ['antigravity','antigravity-cli'])try{
-   const brain=await (await root.getDirectoryHandle(name)).getDirectoryHandle('brain')
-   for await(const [id,dir] of brain.entries())try{
-    const logs=await (await dir.getDirectoryHandle('.system_generated')).getDirectoryHandle('logs')
-    yield [name+'/'+id,await logs.getFileHandle('transcript.jsonl')]
-   }catch{}
-  }catch{}
- }}
-}
-const inside=(root,name)=>root.getDirectoryHandle(name).catch(()=>root)
-async function* jsonl(dir,deep,prefix=''){
- for await(const [name,handle] of dir.entries()){
-  if(handle.kind==='file'){if(name.endsWith('.jsonl'))yield [prefix+name,handle]}
-  else if(deep&&name!=='tool-results')yield* jsonl(handle,deep-1,prefix+name+'/')
- }
-}
-const sources=new Map(),tails=new Map()
-let listed=0,round=0
+// Browsers do not let a page open the agents' folders. live.mjs serves this page and reads the new lines of the logs for it.
+const helper=location.protocol==='http:',tails=new Map()
+let stopped=false
 async function readLogs(){
- if(sources.size&&Date.now()-listed>15e3){
-  listed=Date.now();round++
-  for(const [agent,root] of sources)for await(const [name,handle] of AGENTS[agent].logs(root)){
-   const key=agent+'/'+name,old=tails.get(key)
-   // Logs older than a day rarely come back to life, so look at them less often.
-   if(old&&old.t<Date.now()-864e5&&round%10)continue
-   try{tails.set(key,{agent,handle,t:(await handle.getFile()).lastModified,at:old?.at})}catch{}
-  }
- }
- const out=[]
- for(const [key,log] of tails){
-  if(log.t<Date.now()-36e5)continue
-  try{
-   const file=await log.handle.getFile();log.t=file.lastModified
-   if(!(log.at<=file.size))log.at=Math.max(0,file.size-4e5)
-   if(log.at===file.size)continue
-   const from=Math.max(log.at,file.size-4e6),bytes=new Uint8Array(await file.slice(from).arrayBuffer()),end=bytes.lastIndexOf(10)+1
-   if(!end)continue
-   log.at=from+end;out.push({key,agent:log.agent,text:new TextDecoder().decode(bytes.subarray(0,end))})
-  }catch{tails.delete(key)}
- }
+ if(!helper)return []
+ const r=await fetch('/logs',{method:'POST',body:JSON.stringify(Object.fromEntries([...tails].slice(-120)))}).catch(()=>null)
+ stopped=!r?.ok
+ if(stopped)return []
+ const out=await r.json()
+ for(const l of out){tails.delete(l.key);tails.set(l.key,l.at)}
  return out
 }
-async function connect(agent){
- try{
-  sources.set(agent,await showDirectoryPicker({mode:'read'}));listed=0;await watch()
-  if(![...tails.values()].some(l=>l.agent===agent)){sources.delete(agent);say('No '+agent+' logs in this folder.')}
- }catch(e){if(e.name!=='AbortError')say('Could not open this folder.')}
- if(mode==='agents')agents()
-}
 function connectAgents(){
- if(window.showDirectoryPicker){
-  el(panel,'h3','Connect')
-  for(const [agent,{folder}] of Object.entries(AGENTS)){
-   const b=el(panel,'button',agent,()=>connect(agent));b.className='item'
-   el(b,'small',sources.has(agent)?'Connected':'Choose the '+folder+' folder in your home folder')
-  }
-  el(panel,'p','The logs hold your chats with the agent. The page only reads them, and nothing leaves this computer.')
- }else el(panel,'p','Live view needs desktop Chrome or Edge.')
+ if(!helper){
+  el(panel,'h3','Watch your own agents')
+  el(panel,'p','Browsers do not let a page read the logs of your agents, so a small helper does it. Open a terminal and type:')
+  const command='npx github:myofficeyura/brain-3d'
+  el(panel,'button',command,async()=>{try{await navigator.clipboard.writeText(command);say('Copied to clipboard')}catch{say('Clipboard unavailable')}})
+  el(panel,'p','It needs Node.js and Git. Nothing leaves this computer.')
+ }
  if(!directory)el(panel,'button','Watch a demo',demo)
 }
 // Made-up agents that walk through the sample notes.
