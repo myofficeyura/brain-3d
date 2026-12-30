@@ -1,7 +1,7 @@
 // The browser grants read access only to the chosen folder.
 let vaultName='',directory,handles=new Map(),records=new Map()
 const vault={
- every:20000,live:()=>!!directory,lost:'Reopen vault to reconnect',
+ every:20000,live:()=>!!directory&&!directory.files,lost:'Reopen vault to reconnect',
  state:()=>directory?'Local · '+vaultName:'Demo · Sample notes',
  graph:()=>directory?scan():sample(),
  read:async id=>directory?(await handles.get(id).getFile()).text():sampleText(id),
@@ -25,11 +25,28 @@ const vault={
 function loadRegions(){
  try{chosen=Object.fromEntries(Object.entries(JSON.parse(localStorage.getItem(regionKey()))??{}).filter(([,r])=>REGIONS[r]))}catch{chosen={}}
 }
+// Firefox and Safari have no folder handles. They hand over a list of files, read once.
+function pickFiles(){
+ return new Promise((done,fail)=>{
+  const input=document.createElement('input')
+  input.type='file';input.webkitdirectory=true
+  input.oncancel=()=>fail(new DOMException('','AbortError'))
+  input.onchange=()=>{
+   const folder=name=>({kind:'directory',name,files:new Map(),async *entries(){yield* this.files}}),root=folder(input.files[0]?.webkitRelativePath.split('/')[0]??'Vault')
+   for(const file of input.files){
+    let dir=root;const path=file.webkitRelativePath.split('/').slice(1),name=path.pop()
+    for(const part of path){if(!dir.files.has(part))dir.files.set(part,folder(part));dir=dir.files.get(part)}
+    dir.files.set(name,{kind:'file',getFile:async()=>file})
+   }
+   done(root)
+  }
+  input.click()
+ })
+}
 async function choose(){
- if(!window.showDirectoryPicker)return say('Open this file with desktop Chrome or Edge.')
  try{
   if(busy)return
-  const dir=await showDirectoryPicker({mode:'read'})
+  const dir=await(window.showDirectoryPicker?showDirectoryPicker({mode:'read'}):pickFiles())
   if(step!==null)timeline(false)
   directory=dir;vaultName=dir.name;loadRegions();records.clear();handles.clear();last='';closePanel()
   search.value='';results.replaceChildren();panel.replaceChildren()
@@ -78,7 +95,7 @@ async function scan(){
  return {notes,edges}
 }
 document.querySelector('#choose').onclick=choose
-document.querySelector('#reload').onclick=()=>directory?refresh():choose()
+document.querySelector('#reload').onclick=()=>vault.live()?refresh():choose()
 
 // Sample notes are made in memory and never mixed with a chosen folder.
 const sampleText=id=>'A sample note about '+id.split('/').at(-1).split(' · ')[0].toLowerCase()+' in '+id.split('/')[0]+'. Open your vault to explore your own notes.'

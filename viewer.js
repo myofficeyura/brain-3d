@@ -71,11 +71,12 @@ const overlay=document.createElement('canvas'),fx=overlay.getContext('2d')
 overlay.style.pointerEvents='none'
 overlay.setAttribute('aria-hidden','true')
 canvas.after(overlay)
-let trails=[],pulseScale=1,level='Auto',slow=navigator.hardwareConcurrency<=4,lag=0
+let trails=[],pulseScale=1,level='Auto',slow=navigator.hardwareConcurrency<=4,lag=0,fine=1
 const economy=()=>level==='Eco'||(level==='Auto'&&slow)
 function quality(){
  level=level==='Auto'?'Eco':level==='Eco'?'High':'Auto'
  $('#quality').textContent=level
+ if(level==='High'){fine=1;surface.plain=false}
  draw()
 }
 $('#quality').onclick=quality
@@ -245,13 +246,37 @@ function layout(){
  hover=null;tip.hidden=true;draw()
 }
 function draw(){if(!frame)frame=requestAnimationFrame(render)}
+// Slow frames switch Auto to the light mesh first, then lower the resolution of the anatomy, and end with dots.
+let probed=false
 function render(){
  const begun=performance.now()
  paintScene()
- if(level==='Auto'&&!slow&&filmTime===null&&(down||rotating)){
-  lag=performance.now()-begun>42?lag+1:Math.max(0,lag-1)
-  if(lag>=4)slow=true
+ const spent=performance.now()-begun
+ if(level!=='High'&&filmTime===null&&(down||rotating||aim)){
+  lag=spent>(economy()?34:42)?lag+1:Math.max(0,lag-1)
+  if(lag>=3){lag=0;if(!economy())slow=true;else if(fine>.4)fine=Math.max(.4,fine*.75);else surface.plain=true}
  }
+ // Time a few extra frames at the start, so weak computers never begin with a stutter.
+ if(!probed&&all.length){
+  probed=true
+  setTimeout(()=>{
+   // The best of three, because the first frames also pay for start-up work.
+   const time=()=>Math.min(...[1,2,3].map(()=>{const t=performance.now();yaw+=1e-6;paintScene();return performance.now()-t}))
+   if(time()>42){slow=true;if(time()>70)surface.plain=true;draw()}
+  },400)
+ }
+}
+const dust=Array.from({length:150},(_,i)=>{const y=1-(2*i+1)/150,a=i*2.39996;return [sqrt(1-y*y)*cos(a),y,sqrt(1-y*y)*sin(a),i*.618%1]})
+function backdrop(w,h,cx,cy){
+ if(economy())return
+ const co=cos(yaw*.35),si=sin(yaw*.35),far=Math.hypot(w,h)*.62
+ ctx.fillStyle='#d5ceff'
+ for(const [x,y,z,k] of dust){
+  const d=z*co-x*si;if(d>.25)continue
+  const r=.7+1.3*k;ctx.globalAlpha=.16+.44*k*k
+  ctx.beginPath();ctx.arc(cx+(x*co+z*si)*far,cy+(y-pitch*.2)*far*.8,r,0,2*PI);ctx.fill()
+ }
+ ctx.globalAlpha=1
 }
 function paintScene(){
  frame=0
@@ -265,6 +290,7 @@ function paintScene(){
  fx.setTransform(D,0,0,D,0,0)
  ctx.setTransform(D,0,0,D,0,0);ctx.clearRect(0,0,w,h)
  let focus=hover||current,scale=size()*zoom
+ backdrop(w,h,mid,cy)
  surface.paint(w,h,mid+panX,cy,scale,on)
  const co=cos(yaw),si=sin(yaw),cp=cos(pitch),sp=sin(pitch)
  function project(x,y,z){
@@ -273,7 +299,7 @@ function paintScene(){
  }
  for(let n of nodes){
  let f;[n.X,n.Y,n.depth,f]=project(n.x,n.y,n.z)
- n.fresh=step===null?0:Math.max(0,1-(step-n.order)/(all.length*.03))
+ n.fresh=step===null?0:Math.max(0,1-(step-n.order)/Math.max(1.6,900*pace()))
  n.near=n.region>5?glass:surface.visible(n)
  n.r=(1.25+Math.min(3.2,sqrt(n.adj.size)*.52))*f*Math.min(1.7,sqrt(zoom))+4*n.fresh
  }
@@ -292,10 +318,12 @@ function paintScene(){
  if(on){glow(n.X,n.Y,36);ctx.beginPath();ctx.arc(n.X,n.Y,n.r+8,0,PI*2);ctx.strokeStyle='#d1c8ff';ctx.stroke()}
  }
  ctx.globalAlpha=1;if(cinema||down)return;ctx.font='500 13px Segoe UI'
+ // A slow timeline has time to name each new note.
+ const calm=step!==null&&pace()<.012
  let used=[],seen=new Set()
- for(let n of (focus?[focus,...focus.adj].filter(n=>nodes.includes(n)):marks?[...marks.keys()].map(id=>byId[id]).filter(n=>nodes.includes(n)):[...nodes].sort((a,b)=>score(b)-score(a)))){
+ for(let n of (focus?[focus,...focus.adj].filter(n=>nodes.includes(n)):marks?[...marks.keys()].map(id=>byId[id]).filter(n=>nodes.includes(n)):[...nodes].sort((a,b)=>score(b)-score(a)+calm*1e4*(b.fresh-a.fresh)))){
  if(used.length>=(marks?14:9))break
- if(!focus&&!marks&&(!n.near||!n.adj.size||region===null&&(n.adj.size<4||seen.has(n.region))))continue
+ if(!focus&&!marks&&!(calm&&n.fresh)&&(!n.near||!n.adj.size||region===null&&(n.adj.size<4||seen.has(n.region))))continue
  let label=(n.title.length>28?n.title.slice(0,26)+'…':n.title)+(!focus&&marks?.get(n.id)?' · '+marks.get(n.id):''),x=n.X+n.r+9,y=n.Y,l=ctx.measureText(label).width
  if(x<left()+5||x+l>width-12||y<122||y>h-70||used.some(([u,v,t])=>Math.abs(y-v)<28&&x<u+t+16&&u<x+l+16))continue
  used.push([x,y,l]);seen.add(n.region);ctx.fillStyle='#09090ded';ctx.beginPath();ctx.roundRect(x-5,y-11,l+10,23,6);ctx.fill();ctx.fillStyle='#efedf8';ctx.fillText(label,x,y+5)
@@ -342,7 +370,7 @@ search.oninput=()=>{
 document.onkeydown=e=>{
  if(cinema){
   if(e.key==='Escape'||e.key.toLowerCase()==='f')showMode()
-  if(e.key===' '){e.preventDefault();rotating=!rotating;stamp=0;draw()}
+  if(e.key===' '){e.preventDefault();if(step===null)rotating=!rotating;else play(!playing);stamp=0;draw()}
   return
  }
  if(e.key.toLowerCase()==='f'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.target.closest('input,textarea,select,dialog')){showMode();return}
@@ -351,6 +379,8 @@ document.addEventListener('click',e=>{if(!search.parentNode.contains(e.target))r
 
 // Timeline: notes appear one by one in the order they were made, so quiet months don't stall it.
 let step=null,playing=false
+// Notes per millisecond at the chosen speed.
+const pace=()=>all.length/$('#speed').value
 function sortByDate(){
  // A note without a date of its own is as old as the first dated note it links to.
  for(const n of all)n.born=Math.min(n.made,...(n.day?[n]:[...n.adj]).map(j=>Date.parse(j.day)||1/0))
@@ -368,8 +398,9 @@ function play(on){
  $('#play').textContent=on?'Pause':'Play'
 }
 function grow(dt){
- step=Math.min(all.length,step+dt*all.length/24000)
+ const before=Math.ceil(step);step=Math.min(all.length,step+dt*pace())
  if(step===all.length)play(false)
+ if(Math.ceil(step)===before)return draw()
  layout();showDay()
 }
 function timeline(open){
@@ -406,8 +437,8 @@ const COMMON=new Set('the and for with what who when where why how which was wer
 let texts=null,turn=0
 async function find(q){
  texts??=Object.entries(await vault.texts()).filter(([id])=>byId[id]).map(([id,raw])=>({id,raw,title:' '+plain(byId[id].title),body:' '+plain(raw)}))
- const words=plain(q).split(' ').filter(w=>w.length>2&&!COMMON.has(w)),starts=new Map()
- for(const w of words)for(const [part,weight] of [[w,2],[w.slice(0,6),1],[w.slice(0,4),.3]])starts.set(' '+part,Math.max(weight,starts.get(' '+part)??0))
+ const words=plain(q).split(' ').filter(w=>w.length>2&&!COMMON.has(w)),more=words.flatMap(w=>vault.translate?.(w)??[]),starts=new Map()
+ for(const w of [...words,...more])for(const [part,weight] of [[w,2],[w.slice(0,6),1],[w.slice(0,4),.3]])starts.set(' '+part,Math.max(weight,starts.get(' '+part)??0))
  const average=texts.reduce((s,t)=>s+t.body.length,0)/texts.length,score=new Map()
  for(const [part,weight] of starts){
   const counts=texts.map(t=>t.body.split(part).length-1),rare=Math.log(1+texts.length/(1+counts.filter(Boolean).length))
@@ -416,37 +447,36 @@ async function find(q){
    if(c||named)score.set(t,(score.get(t)??0)+weight*rare*(c*2.2/(c+.3+.9*t.body.length/average)+named))
   })
  }
- const best=[...score].sort((a,b)=>b[1]-a[1]).slice(0,8).map(([t])=>t)
- return best.map(t=>{
-  const hits=l=>{const p=' '+plain(l);return [...starts].reduce((s,[part,w])=>s+(p.includes(part)?w:0),0)}
-  const line=t.raw.replace(/^---\r?\n[\s\S]*?\r?\n---\s*/,'').split('\n').filter(l=>l.trim()&&l[0]!=='#').reduce((a,b)=>hits(b)>hits(a)?b:a,'')
-  return {id:t.id,line:line.replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g,'$1').replace(/[*`>#]/g,'').trim().slice(0,190)}
- })
+ const rank=([t,s])=>s*(vault.weight?.(byId[t.id])??1)
+ const best=[...score].sort((a,b)=>rank(b)-rank(a)).slice(0,8).map(([t])=>t)
+ const hits=l=>{const p=' '+plain(l);return [...starts].reduce((s,[part,w])=>s+(p.includes(part)?w:0),0)}
+ return {words:[...words,...more],starts,notes:best.map(t=>{
+  // The best passage is the run of three lines that covers most of the question.
+  const lines=t.raw.replace(/^---\r?\n[\s\S]*?\r?\n---\s*/,'').split('\n').filter(l=>/[\p{L}\p{N}]/u.test(l)&&l[0]!=='#')
+  let top=0,most=-1
+  lines.forEach((l,i)=>{const h=hits(l)*1.5+hits(lines.slice(i,i+3).join(' '));if(h>most){most=h;top=i}})
+  const text=lines.slice(top,top+3).join('\n').replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g,'$1').replace(/\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/[*`>#]/g,'').replace(/^[-\s|]+|[\s|]+$/gm,'').replace(/\s*\|\s*/g,' · ')
+  return {id:t.id,text:text.length>330?text.slice(0,330)+'…':text}
+ })}
 }
 async function ask(q){
  const me=++turn,mine=()=>me===turn&&mode==='ask'
  if(step!==null)timeline(false)
  search.value='';results.replaceChildren();closePanel();region=null;group='All';mode='ask';layout()
  begin('Ask the brain');el(panel,'h2',q)
- const said=el(panel,'p','Looking…'),found=el(panel,'div','')
- function cite(list){
-  marks=new Map(list.map(h=>[h.id,'']));spot=byId[list[0]?.id]?.region??null
-  found.replaceChildren();if(list.length)el(found,'h3','From these notes')
-  for(const h of list){const n=byId[h.id],b=el(found,'button',n.title,()=>select(n));b.className='item';el(b,'small',h.line||REGIONS[n.region][0])}
-  fly(spot,1.05)
- }
+ const said=el(panel,'small','Searching…')
  try{
-  const hits=await find(q)
+  const {words,starts,notes}=await find(q)
   if(!mine())return
-  cite(hits);said.textContent=hits.length?'The closest passages in your notes:':'No note matches this question.'
-  if(!vault.answer)return
-  said.textContent='Reading your notes…'
-  try{
-   const r=await vault.answer(q,hits.map(h=>h.id))
-   if(!mine())return
-   said.textContent=r.answer
-   if(r.notes.length)cite(r.notes.filter(id=>byId[id]).map(id=>hits.find(h=>h.id===id)??{id}))
-  }catch{if(mine())said.textContent='No answer this time. These notes are the closest:'}
+  said.textContent=(notes.length?'Best passages':'Nothing found')+' in '+texts.length.toLocaleString()+' notes for: '+(words.join(', ')||'no searchable words')+'. The search runs on this computer.'
+  marks=new Map(notes.map(h=>[h.id,'']));spot=byId[notes[0]?.id]?.region??null
+  for(const h of notes){
+   const n=byId[h.id],b=el(panel,'button',n.title,()=>select(n)),line=el(b,'small','');b.className='item'
+   // Mark the words that matched.
+   for(const bit of h.text.split(/([\p{L}\p{N}]+)/u))el(line,[...starts.keys()].some(p=>p.length>4&&(' '+plain(bit)).startsWith(p))?'mark':'span',bit)
+   el(b,'small',REGIONS[n.region][0])
+  }
+  fly(spot,1.05)
  }catch{if(mine())said.textContent='Could not read the notes.'}
 }
 
