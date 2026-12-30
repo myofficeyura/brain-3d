@@ -118,12 +118,13 @@ function sweep(now){
  fx.restore()
 }
 
-function trace(now){
+function trace(now){flow(now);if(filmTime===null)walk(now)}
+function flow(now){
  const t=filmTime??now/1000
  const g=filmTime===null?fx:ctx
  if(g===fx)fx.clearRect(0,0,overlay.width,overlay.height)
  if(filmTime===null&&!down)sweep(now)
- if(marks&&g===fx&&!down){
+ if(marks&&mode!=='agents'&&g===fx&&!down){
   fx.save();fx.strokeStyle='#ede5ff'
   for(const id of marks.keys()){
    const n=byId[id],u=pulses?(t*.6+n?.r)%1:.4
@@ -149,7 +150,7 @@ function trace(now){
 }
 function clockTick(now){
  if(filmTime!==null)return
- if(!document.hidden&&!down&&(aim||rotating||playing||wave||pulses&&(trails.length||marks))&&now-stamp>=(economy()?48:aim||rotating||playing?0:30)){
+ if(!document.hidden&&!down&&(aim||rotating||playing||wave||walking()||pulses&&(trails.length||marks))&&now-stamp>=(economy()?48:aim||rotating||playing?0:30)){
   const dt=Math.min(90,now-stamp)
   if(playing)grow(dt)
   if(aim){
@@ -172,7 +173,7 @@ function network(focus,scale,project,glass){
  const rate=Math.max(1,Math.ceil(links.length/stride/(light?125:480)))
  for(let i=0;i<links.length;i+=stride){
   const [a,b]=links[i]
-  const j=focus&&(a===focus||b===focus)||!focus&&marks?.has(a.id)&&marks.has(b.id)?3:Number(a.near)+Number(b.near)
+  const j=focus&&(a===focus||b===focus)||!focus&&mode!=='agents'&&marks?.has(a.id)&&marks.has(b.id)?3:Number(a.near)+Number(b.near)
   if(focus&&j!==3&&i%Math.max(1,Math.ceil(links.length/maxLinks)))continue
   const bend=.13*Math.sin(i*57.29)
   // Links between regions run through the middle like white matter. Links inside a region stay at the surface.
@@ -303,6 +304,7 @@ function paintScene(){
  n.near=n.region>5?glass:surface.visible(n)
  n.r=(1.25+Math.min(3.2,sqrt(n.adj.size)*.52))*f*Math.min(1.7,sqrt(zoom))+4*n.fresh
  }
+ for(const n of touring())[n.X,n.Y]=project(n.x,n.y,n.z)
  network(focus,scale,project,glass)
  const sorted=down||economy()?nodes:[...nodes].sort((a,b)=>a.depth-b.depth)
  for(let n of sorted){
@@ -480,7 +482,7 @@ async function ask(q){
  }catch{if(mine())said.textContent='Could not read the notes.'}
 }
 
-const views={changes}
+const views={changes,agents:showCrew}
 async function refresh(){
  if(busy)return
  busy=true
@@ -500,5 +502,5 @@ async function refresh(){
   if(id){if(byId[id])select(byId[id]);else closePanel()}else views[mode]?.()
  }catch{$('#state').textContent=vault.lost}finally{busy=false}
 }
-onresize=draw;refresh()
+onresize=draw;refresh();setInterval(watch,2000)
 setInterval(()=>{if(vault.live()&&!document.hidden&&!playing&&!$('dialog[open]'))refresh()},vault.every)

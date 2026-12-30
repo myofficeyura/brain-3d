@@ -1,6 +1,6 @@
 # Brain 3D
 
-Explore an Obsidian vault inside a rotating human brain. Each dot is a Markdown note, each line a link between two notes. Notes live in the brain region that suits their topic: projects in the frontal lobe, music in the temporal lobe, people in the amygdala. The regions are a memory aid. They make no claim about neuroscience.
+Explore an Obsidian vault inside a rotating human brain, and watch your AI agents walk through it while they work. Each dot is a Markdown note, each line a link between two notes. Notes live in the brain region that suits their topic: projects in the frontal lobe, music in the temporal lobe, people in the amygdala. The regions are a memory aid. They make no claim about neuroscience.
 
 [**Download Brain 3D**](https://github.com/myofficeyura/brain-3d/releases/latest/download/Brain-3D.zip) · Best in desktop Chrome or Edge · No installation
 
@@ -10,10 +10,13 @@ Explore an Obsidian vault inside a rotating human brain. Each dot is a Markdown 
 
 Open the extracted `index.html` to explore more than 1,200 sample notes. Click **Cinema** or press **F** to hide names and watch the brain turn. **Space** pauses the orbit, dragging gives you control, and **Esc** exits. Choose **Pause pulses** to stop the traveling lights. Motion starts disabled if your system requests reduced motion.
 
-Curves and pulses illustrate the links. They do not track AI activity. For public recordings, use the demo before opening any vault. Cinema hides labels but your graph shape can still reveal patterns.
+Click **Agents**, then **Watch a demo**, to see made-up agents at work in the sample notes.
+
+The small traveling lights only illustrate the links. Real agent activity always carries a name tag. For public recordings, use the demo before opening any vault. Cinema hides labels but your graph shape can still reveal patterns.
 
 ## What you can do
 
+- **Agents, live.** See Claude Code, Codex and Antigravity move from note to note while they work. Each one has a name tag that says what it reads, edits or runs, and leaves a trail. Files outside the vault, such as code, light up in the region for that kind of work.
 - **Regions.** Point at a region in the list to light it up. Click it to fly there and see only its notes.
 - **Timeline.** Watch the vault grow note by note, or drag the slider to any day. Six speeds show the whole history in 10 seconds or in 8 minutes. The slow ones name each note as it appears. It works in Cinema too, where **Space** pauses it. A note's date comes from its file name (2026-01-31), then from its `created` or `date` property, then from the file itself. A note without a date of its own takes the earliest date among the notes it links to, if that is older than its file.
 - **What changed.** See the notes edited in the last 24 hours or 7 days. They are grouped by the `updated_by` property, which helps when several people or AI agents write in one vault.
@@ -27,6 +30,18 @@ Curves and pulses illustrate the links. They do not track AI activity. For publi
 3. Drag to rotate, Shift-drag to pan and scroll to zoom. Click a dot to see its neighbors. Press / to search. The Glass button switches between solid anatomy, a links-only view and glass.
 4. Use **Open in Obsidian** to edit a note in a vault registered with Obsidian under its folder name. In Chrome and Edge the visible page checks for changes every 20 seconds, and Refresh checks at once. Other browsers read the folder once, so choose it again to see changes.
 
+## Watch your agents
+
+This works in desktop Chrome and Edge.
+
+1. Open your vault, then click **Agents**.
+2. Click the agent you use and choose its folder in your home folder: `.claude` for Claude Code, `.codex` for Codex, `.gemini` for Antigravity. On a Mac, press Cmd + Shift + . in the folder window to see it.
+3. Work with your agent as usual, in its own app. New steps appear about two seconds after the agent writes them to its log.
+
+There is nothing to install, and your agent's settings stay as they are. The page reads the logs that the agents already write. These logs hold your chats, so read [Privacy and scope](#privacy-and-scope) first. Your browser asks again after you close the tab.
+
+The agents can change their log format at any time. If an agent stops appearing after an update, please open an issue. A command counts for the files named in it, so a file behind a shell variable can be missed. Agents that run in the cloud write no log on your computer.
+
 ## Choose the regions
 
 Folder names decide the region. Common English names such as Projects, Journal, Recipes or People are recognized. Other folders are spread over the large regions, always the same way. To move a folder, open one of its notes and pick another region in the panel. Your browser remembers the choice. To teach the viewer new words, edit the lists in `regions.js`.
@@ -37,13 +52,14 @@ The viewer is made to run on weak laptops too. The quality button cycles between
 
 ## Privacy and scope
 
-The viewer runs from local files without accounts, network requests or a build step. Only select a folder you want the viewer to read. It reads Markdown recursively, skips hidden paths and keeps the text and its index in memory. Close the tab to discard them. Only your region choices, which include folder names, stay in the browser's local storage. Clipboard copies happen only when requested. No AI services or personal configuration are included.
+The viewer runs from local files without accounts, network requests or a build step. Only select a folder you want the viewer to read. It reads Markdown recursively, skips hidden paths and keeps the text and its index in memory. If you connect an agent, it also reads the new lines of that agent's logs from the last hour, keeps only the steps and file names, and shows them on the page. Close the tab to discard everything. Only your region choices, which include folder names, stay in the browser's local storage. Clipboard copies happen only when requested. No AI services or personal configuration are included.
 
 This standalone viewer matches common wikilinks, aliases and Markdown links ending in .md. Ambiguous names, advanced Markdown and plugin-generated links can differ from Obsidian's index.
 
 ## Source
 
 - `vault.js` reads the selected folder, resolves links and makes the sample notes.
+- `agents.js` turns agent logs into steps and draws the agents.
 - `regions.js` decides which region a note lives in.
 - `viewer.js` handles note placement, interaction, timeline, changes and questions.
 - `surface.js` renders the anatomy with WebGL 2, or as dots without it.

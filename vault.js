@@ -8,6 +8,9 @@ const vault={
  texts:async()=>Object.fromEntries(all.map(n=>[n.id,records.get(n.id)?.text??sampleText(n.id)])),
  groups:all=>[...new Set(all.map(n=>n.group))],
  member:(n,g)=>n.group===g,
+ name:()=>vaultName||'Sample',
+ waiting:()=>sources.size?'Connected. Nothing has happened in the last hour. Ask your agent to do something and watch it here.':'See which notes and files your agents open, while they work.',
+ logs:readLogs,connect:connectAgents,
  link:n=>directory?'obsidian://open?vault='+encodeURIComponent(vaultName)+'&file='+encodeURIComponent(n.id):null,
  // Let people move a folder to another region. The choice stays in this browser.
  settings(n){
@@ -93,6 +96,88 @@ async function scan(){
  }
  records=next;handles=files
  return {notes,edges}
+}
+// Agents keep their logs in a folder of your home folder. After you choose it, the page reads the new lines and nothing else.
+const AGENTS={
+ 'Claude Code':{folder:'.claude',async *logs(root){yield* jsonl(await inside(root,'projects'),4)}},
+ 'Codex':{folder:'.codex',async *logs(root){yield* jsonl(await inside(root,'sessions'),4)}},
+ 'Antigravity':{folder:'.gemini',async *logs(root){
+  for(const name of ['antigravity','antigravity-cli'])try{
+   const brain=await (await root.getDirectoryHandle(name)).getDirectoryHandle('brain')
+   for await(const [id,dir] of brain.entries())try{
+    const logs=await (await dir.getDirectoryHandle('.system_generated')).getDirectoryHandle('logs')
+    yield [name+'/'+id,await logs.getFileHandle('transcript.jsonl')]
+   }catch{}
+  }catch{}
+ }}
+}
+const inside=(root,name)=>root.getDirectoryHandle(name).catch(()=>root)
+async function* jsonl(dir,deep,prefix=''){
+ for await(const [name,handle] of dir.entries()){
+  if(handle.kind==='file'){if(name.endsWith('.jsonl'))yield [prefix+name,handle]}
+  else if(deep&&name!=='tool-results')yield* jsonl(handle,deep-1,prefix+name+'/')
+ }
+}
+const sources=new Map(),tails=new Map()
+let listed=0,round=0
+async function readLogs(){
+ if(sources.size&&Date.now()-listed>15e3){
+  listed=Date.now();round++
+  for(const [agent,root] of sources)for await(const [name,handle] of AGENTS[agent].logs(root)){
+   const key=agent+'/'+name,old=tails.get(key)
+   // Logs older than a day rarely come back to life, so look at them less often.
+   if(old&&old.t<Date.now()-864e5&&round%10)continue
+   try{tails.set(key,{agent,handle,t:(await handle.getFile()).lastModified,at:old?.at})}catch{}
+  }
+ }
+ const out=[]
+ for(const [key,log] of tails){
+  if(log.t<Date.now()-36e5)continue
+  try{
+   const file=await log.handle.getFile();log.t=file.lastModified
+   if(!(log.at<=file.size))log.at=Math.max(0,file.size-4e5)
+   if(log.at===file.size)continue
+   const from=Math.max(log.at,file.size-4e6),bytes=new Uint8Array(await file.slice(from).arrayBuffer()),end=bytes.lastIndexOf(10)+1
+   if(!end)continue
+   log.at=from+end;out.push({key,agent:log.agent,text:new TextDecoder().decode(bytes.subarray(0,end))})
+  }catch{tails.delete(key)}
+ }
+ return out
+}
+async function connect(agent){
+ try{
+  sources.set(agent,await showDirectoryPicker({mode:'read'}));listed=0;await watch()
+  if(![...tails.values()].some(l=>l.agent===agent)){sources.delete(agent);say('No '+agent+' logs in this folder.')}
+ }catch(e){if(e.name!=='AbortError')say('Could not open this folder.')}
+ if(mode==='agents')agents()
+}
+function connectAgents(){
+ if(window.showDirectoryPicker){
+  el(panel,'h3','Connect')
+  for(const [agent,{folder}] of Object.entries(AGENTS)){
+   const b=el(panel,'button',agent,()=>connect(agent));b.className='item'
+   el(b,'small',sources.has(agent)?'Connected':'Choose the '+folder+' folder in your home folder')
+  }
+  el(panel,'p','The logs hold your chats with the agent. The page only reads them, and nothing leaves this computer.')
+ }else el(panel,'p','Live view needs desktop Chrome or Edge.')
+ if(!directory)el(panel,'button','Watch a demo',demo)
+}
+// Made-up agents that walk through the sample notes.
+let demoing=false
+function demo(){
+ if(demoing)return
+ demoing=true
+ const tours={
+  'Claude Code':'read Index/Home|read Design/Typography|read Design/Color studies|search|read Projects/Night sky app|edit page.tsx|edit page.css|run|read Design/Poster ideas|edit page.css|edit logo.svg|run|read Projects/Telescope build|edit Projects/Night sky app',
+  'Codex':'read Programming/Shaders|read Programming/Graph algorithms|edit stars.ts|run|edit stars.ts|read Study/Nebulae|edit stars.test.ts|run|read Programming/Small tools|edit config.json|run|edit Programming/Shaders',
+  'Antigravity':'web|read Study/Lunar tides|read Study/Coral reefs|web|read Music/Film scores|edit Study/Lunar tides|read Travel/Mountain huts|web|edit Travel/Packing lists|read People/Reading group'
+ }
+ Object.entries(tours).forEach(([agent,tour],i)=>tour.split('|').forEach((s,k,{length})=>setTimeout(()=>{
+  const [kind,...file]=s.split(' ')
+  if(directory)return
+  feed('demo '+agent,agent,[{t:Date.now(),cwd:'/demo',kind,file:file.join(' ')||undefined}])
+  if(!i&&k===length-1)demoing=false
+ },300+i*700+k*1900)))
 }
 document.querySelector('#choose').onclick=choose
 document.querySelector('#reload').onclick=()=>vault.live()?refresh():choose()
